@@ -1699,3 +1699,558 @@
         padding-inline-start: 7px;
     }
 }
+
+
+/* ---------- 进化科研台 · 时代盘（属于《进化长征》的会话） ---------- */
+
+.jh-dialog .jh-shell {
+    display: grid;
+    /* 标题、提示、概况、在研与出路、时代盘、新芽托盘。提示藏起来时不占格，各行认格不认顺序。 */
+    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+    height: 100%;
+}
+
+.jh-dialog .jh-header { grid-row: 1; }
+.jh-dialog .jh-alert { grid-row: 2; }
+.jh-dialog .jh-facts { grid-row: 3; }
+.jh-dialog .jh-status { grid-row: 4; }
+.jh-dialog .jh-main { grid-row: 5; }
+.jh-dialog .jh-tray { grid-row: 6; }
+
+.jh-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 21px;
+    border-bottom: 1px solid var(--stt-line);
+    background: linear-gradient(100deg, #172a43, var(--stt-bg) 68%);
+}
+
+.jh-header h1 {
+    flex: 1;
+    color: #eff7ff;
+    font-size: 22px;
+    line-height: 1.2;
+    letter-spacing: 0.07em;
+}
+
+.jh-alert {
+    padding: 8px 21px;
+    border-bottom: 1px solid var(--stt-line);
+    background: #1b2c44;
+    color: #dbe9f8;
+}
+
+.jh-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 9px 21px 3px;
+}
+
+.jh-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 2px 9px;
+    border: 1px solid var(--stt-line);
+    border-radius: 999px;
+    background: var(--stt-panel);
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+.jh-chip-label {
+    color: var(--stt-muted);
+    font-style: normal;
+}
+
+.jh-chip-value {
+    color: var(--stt-text);
+    font-weight: 600;
+}
+
+.jh-chip-mod .jh-chip-value {
+    color: var(--stt-green);
+}
+
+.jh-meters {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-left: 12px;
+    border-left: 1px solid var(--stt-line);
+}
+
+.jh-meters > .jh-chip-label {
+    font-size: 12.5px;
+}
+
+.jh-status {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 6px 20px;
+    padding: 6px 21px 11px;
+    border-bottom: 1px solid var(--stt-line);
+}
+
+.jh-status h3,
+.jh-tray-box h3 {
+    margin: 0 0 4px;
+    color: var(--stt-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+.jh-research {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 6px 18px;
+}
+
+.jh-project {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1px 8px;
+    cursor: pointer;
+}
+
+.jh-project strong {
+    color: var(--stt-text);
+    font-size: 13.5px;
+}
+
+.jh-project-note {
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.jh-bar {
+    grid-column: 1 / -1;
+    height: 5px;
+    border-radius: 3px;
+    background: #1c2d42;
+    overflow: hidden;
+}
+
+.jh-bar i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #4d9fe0, #95d1ff);
+}
+
+.jh-exits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.jh-exit {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 11px;
+    border: 1px solid var(--stt-line);
+    border-radius: 8px;
+    background: var(--stt-panel);
+    color: var(--stt-muted);
+    cursor: help;
+}
+
+.jh-exit i {
+    font-style: normal;
+    font-size: 12px;
+}
+
+.jh-exit b {
+    color: var(--stt-text);
+}
+
+.jh-exit span {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.jh-exit.is-lit {
+    border-color: var(--stt-green);
+    box-shadow: inset 0 0 0 1px #81e2c466;
+}
+
+.jh-exit.is-lit b {
+    color: var(--stt-green);
+}
+
+.jh-empty {
+    margin: 2px 0;
+    color: var(--stt-muted);
+    font-size: 13px;
+}
+
+.jh-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 0;
+    min-height: 0;
+}
+
+.jh-main:has(.jh-inspector[data-open="true"]) {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 27%, 380px);
+}
+
+.jh-board {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.jh-boardbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 13px 8px 19px;
+    border-bottom: 1px solid var(--stt-line);
+    background: var(--stt-panel);
+}
+
+.jh-board-name {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 10px;
+}
+
+.jh-board-name strong {
+    color: var(--stt-text);
+    font-size: 15px;
+}
+
+.jh-board-name span {
+    color: var(--stt-muted);
+    font-size: 12.5px;
+}
+
+.jh-board-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.jh-board-actions button {
+    min-height: 31px;
+}
+
+.jh-graph {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 160px;
+    overflow: hidden;
+    touch-action: none;
+    background-color: #0b1626;
+    background-image: radial-gradient(circle, #2b415d 0.85px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+.jh-legend {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 4px 13px;
+    align-items: center;
+    padding: 7px 15px;
+    border-top: 1px solid var(--stt-line);
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.jh-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 5px;
+    border: 1px solid #758ba6;
+    border-radius: 3px;
+}
+
+.jh-dot.is-learned {
+    border-color: var(--stt-green);
+    background: #193c38;
+}
+
+.jh-dot.is-active {
+    border-color: #6cbfff;
+    background: #15304d;
+}
+
+.jh-dot.is-ready {
+    border-color: var(--stt-accent);
+}
+
+.jh-dot.is-event {
+    border-color: #e3b8ff;
+    border-style: dashed;
+}
+
+.jh-dot.is-grown {
+    border-color: #ffb36b;
+    transform: rotate(45deg) scale(0.85);
+}
+
+.jh-line-key {
+    margin-left: auto;
+}
+
+.jh-inspector {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-left: 0 solid var(--stt-line);
+    background: var(--stt-panel);
+}
+
+.jh-main:has(.jh-inspector[data-open="true"]) .jh-inspector {
+    border-left-width: 1px;
+}
+
+.jh-inspector-top {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 15px 16px 11px;
+    border-bottom: 1px solid var(--stt-line);
+}
+
+.jh-inspector h2 {
+    font-size: 20px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.jh-status.is-active {
+    border-color: #6cbfff;
+    color: #bfe3ff;
+}
+
+.jh-status.is-event {
+    border-color: #b98be0;
+    color: #e6d0ff;
+}
+
+.jh-status.is-queued {
+    border-color: #d9995a;
+    color: #ffd9b0;
+}
+
+.jh-status.is-context {
+    border-style: dashed;
+}
+
+.jh-dialog .jh-hide-detail {
+    display: block;
+}
+
+.jh-detail {
+    flex: 1;
+    padding: 12px 16px 18px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+
+.jh-hint {
+    margin: 0 0 10px;
+    color: #cbd8e9;
+    white-space: pre-line;
+}
+
+.jh-section {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--stt-line);
+}
+
+.jh-section-title {
+    margin: 0 0 7px;
+    color: #afc9e6;
+    font-size: 13px;
+}
+
+.jh-req-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+}
+
+.jh-check,
+.jh-option-label {
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.jh-check.is-done,
+.jh-reference.is-done {
+    color: var(--stt-green);
+}
+
+.jh-dialog .jh-reference {
+    min-height: 31px;
+    padding: 3px 7px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.jh-reference.is-off {
+    padding: 3px 0;
+    color: var(--stt-muted);
+}
+
+.jh-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 13px;
+    border-top: 1px solid var(--stt-line);
+    background: #0e1929;
+}
+
+.jh-actions:empty {
+    display: none;
+}
+
+.jh-dialog .jh-action {
+    min-height: 38px;
+    white-space: normal;
+}
+
+.jh-dialog .jh-primary {
+    border-color: #75c6f3;
+    background: #2375a4;
+    color: white;
+}
+
+.jh-dialog .jh-primary:hover {
+    background: #287faf;
+}
+
+.jh-tray {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 14px;
+    /* 上限用视口高度而不是百分比：格子里写百分比会拿自己的内容高度去算，越算越小。 */
+    max-height: min(30dvh, 300px);
+    padding: 9px 16px 11px;
+    border-top: 1px solid var(--stt-line);
+    background: var(--stt-panel);
+    overflow: auto;
+}
+
+.jh-tray-note {
+    margin-left: 6px;
+    color: var(--stt-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.jh-sprouts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 8px;
+    align-items: start;
+}
+
+.jh-sprout {
+    display: grid;
+    gap: 3px;
+    padding: 8px 11px;
+    border: 1px solid #6a5636;
+    border-radius: 7px;
+    background: #1d1a14;
+}
+
+.jh-sprout strong {
+    color: #ffe2c2;
+    font-size: 14px;
+}
+
+.jh-sprout-note {
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.jh-sprout-line {
+    margin: 0;
+    color: #d9d2c5;
+    font-size: 12.5px;
+}
+
+.jh-sprout-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.jh-sprout-actions button {
+    min-height: 31px;
+}
+
+.jh-grown {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-bottom: 4px;
+}
+
+.jh-logbox {
+    margin-top: 6px;
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.jh-logbox summary {
+    color: #afc9e6;
+    cursor: pointer;
+}
+
+.jh-log {
+    max-height: 96px;
+    margin: 4px 0 0;
+    padding-left: 20px;
+    overflow: auto;
+}
+
+.jh-log li {
+    margin-bottom: 1px;
+    overflow-wrap: anywhere;
+}
+
+.jh-wait {
+    padding: 48px 28px;
+    color: var(--stt-muted);
+    font-size: 15px;
+    text-align: center;
+}
+
+@media (max-width: 760px) {
+    .jh-main:has(.jh-inspector[data-open="true"]) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jh-main:has(.jh-inspector[data-open="true"]) .jh-board {
+        display: none;
+    }
+
+    .jh-status,
+    .jh-tray {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -12,7 +12,7 @@ function bookName(key) {
     for (const byte of new TextEncoder().encode(key)) {
         hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
     }
-    return '群星舰队-' + hash.toString(16).padStart(16, '0');
+    return '进化科研台-' + hash.toString(16).padStart(16, '0');
 }
 
 function fleetEntries(book) {
@@ -69,7 +69,10 @@ function refreshFleetEntries(book, template) {
     }
 }
 
-export function createFleetStore(getConversation, getResearch) {
+// hooks（都可省略）：
+//   isLinked        这段会话是不是《进化长征》的（最新快照里有本卡的变量树）
+//   refreshDynamic  扫描世界书时，按最新快照重算知识书里随变量变的条目；收到本会话知识书的条目与这一回的来源表
+export function createFleetStore(getConversation, getResearch, hooks = {}) {
     let pending = Promise.resolve();
     let apiPromise;
 
@@ -144,7 +147,7 @@ export function createFleetStore(getConversation, getResearch) {
         try {
             await context.eventSource.emit(context.eventTypes.WORLDINFO_UPDATED, name, data);
         } catch (error) {
-            console.warn('群星科研台 · 知识书已写入，编辑器刷新失败', error);
+            console.warn('进化科研台 · 知识书已写入，编辑器刷新失败', error);
         }
     }
 
@@ -202,7 +205,7 @@ export function createFleetStore(getConversation, getResearch) {
             try {
                 await (context.updateWorldInfoList ?? api.updateWorldInfoList)();
             } catch (error) {
-                console.warn('群星科研台 · 知识书列表刷新失败', error);
+                console.warn('进化科研台 · 知识书列表刷新失败', error);
             }
         }
 
@@ -237,6 +240,19 @@ export function createFleetStore(getConversation, getResearch) {
     function prepare(key) {
         if (!key) return Promise.resolve([]);
         return enqueue(async () => list((await ensureBook(key)).book));
+    }
+
+    // 改本会话的知识书：mutate 收到书与酒馆的条目模板，返回是否有改动；有改动才写盘。返回改后的书。
+    function editBook(expectedKey, mutate) {
+        return enqueue(async () => {
+            const { name, api } = await ensureBook(expectedKey);
+            const { context } = current(expectedKey);
+            const book = await lorerequest(context, 'get', { name });
+            const live = current(expectedKey).context;
+            if (book[OWNED_BY] !== expectedKey) throw new Error('聊天知识书已变更，请重试。');
+            if (mutate(book, api)) await writeBook(live, name, book, api);
+            return { name, book };
+        });
     }
 
     function activate(key, design, equipment, saveDesign) {
@@ -310,7 +326,7 @@ export function createFleetStore(getConversation, getResearch) {
     async function includeSupplementalLore(sources) {
         const { context, key } = getConversation();
         const link = context.chatMetadata?.[FLEET_LINK];
-        if (!key || link?.key !== key || !link.name) return;
+        if (!key || link?.key !== key || !link.name) return await hooks.refreshDynamic?.([], sources);
         const loaded = Object.values(sources).flat();
         let managed = loaded.filter(entry => entry.world === link.name);
         if (!managed.length && context.chatMetadata[WORLD_KEY] !== link.name) {
@@ -320,6 +336,15 @@ export function createFleetStore(getConversation, getResearch) {
             managed = Object.values(book.entries).map(entry => ({ ...entry, world: link.name }));
             sources.chatLore.push(...managed);
         }
+        // 《进化长征》的会话里没有服役舰船时，舰队那两条不进提示词。
+        if (hooks.isLinked?.() && !managed.some(entry => entry.sttDesign)) {
+            const fleet = new Set(managed.filter(entry => entry.sttRoster || entry.sttRepeatableLore));
+            for (let index = sources.chatLore.length - 1; index >= 0; index--) {
+                if (fleet.has(sources.chatLore[index])) sources.chatLore.splice(index, 1);
+            }
+            managed = managed.filter(entry => !fleet.has(entry));
+        }
+        await hooks.refreshDynamic?.(managed, sources);
         const summary = repeatableEntry(managed);
         if (summary) summary.content = conversationRepeatableLore(getConversation().context);
 
@@ -345,5 +370,5 @@ export function createFleetStore(getConversation, getResearch) {
         }
     }
 
-    return { prepare, activate, retire, library, customEquipment, saveCustomEquipment, includeSupplementalLore };
+    return { prepare, editBook, activate, retire, library, customEquipment, saveCustomEquipment, includeSupplementalLore };
 }

@@ -4,12 +4,17 @@ import {
     setResearchCycles, toggle, validateProfile,
 } from './model.mjs';
 import { CIVILIZATION_TYPES, DEFAULT_CIVILIZATION } from './civilizations.mjs';
+import * as Engine from './engine.mjs';
 import { createGraph } from './graph.mjs';
+import { createEraBoard } from './board.mjs';
+import { loadCatalog as loadEvolutionCatalog } from './catalog.mjs';
+import { createMvuLink } from './mvu-link.mjs';
+import { putResident, residentEntry, residentTexts } from './resident.mjs';
 import { createFleetStore } from './ship-fleet.mjs';
 import { createShipDesigner } from './ship-designer.mjs';
 import { repeatableEffects, repeatableLore } from './repeatable-effects.mjs';
 
-const NAME = '群星科研台';
+const NAME = '进化科研台';
 const MAIN_VIEWS = ['INTRO', 'P', 'S', 'E', 'ME', 'G', 'ASC'];
 const STAGES = ['入口', '文明转型', '文明终局'];
 const PROJECT_COLLECTIONS = { node: 'nodes', route: 'routes', perk: 'perks' };
@@ -57,7 +62,7 @@ function buildShell() {
     dialog.innerHTML = `
         <div class="stt-shell">
             <header class="stt-header">
-                <h1 id="stt-title">群星科研台</h1>
+                <h1 id="stt-title">群星科技图</h1>
                 <div class="stt-search">
                     <input type="search" aria-label="搜索科技、ID 或飞升" placeholder="搜索科技、ID 或飞升" autocomplete="off">
                     <div class="stt-results" hidden aria-label="搜索结果"></div>
@@ -145,9 +150,59 @@ let openingButton;
 let noteTimer;
 let elements;
 const batchProjects = new Map();
-const fleetStore = createFleetStore(getConversation, getShipResearch);
+// 与 MVU 的接口。MVU 比扩展晚就绪，监听要在这里就挂上。
+const link = createMvuLink();
+let catalogPromise;
+// 插件自带的目录与全树，读一次。
+const loadData = () => (catalogPromise ??= loadEvolutionCatalog(Engine).catch(error => {
+    catalogPromise = undefined;
+    throw error;
+}));
+const fleetStore = createFleetStore(getConversation, getShipResearch, { isLinked: () => link.linked(), refreshDynamic: refreshResident });
+const eraBoard = createEraBoard({ link, getContext: () => getConversation().context, element, button, loadData });
+// 常驻项上次落盘时的内容：内容没变就不碰知识书。
+let persisted = { key: '', texts: '' };
+let boardTimer;
 let shipDesigner;
 let fleetRequest;
+
+// 常驻注入：扫描世界书时按最新快照重算。这一回扫描先用新内容，内容变了才写进知识书。
+async function refreshResident(managed, sources) {
+    const { key } = getConversation();
+    if (!key) return;
+    let data;
+    try {
+        data = await loadData();
+    } catch (error) {
+        console.warn(NAME, error);
+        return;
+    }
+    const snapshot = link.read();
+    const texts = snapshot ? residentTexts(data.index, data.details, snapshot.data.stat_data) : {};
+    for (const entry of managed) {
+        const item = residentEntry(entry);
+        if (item) entry.content = texts[item] ?? entry.content;
+    }
+    const signature = JSON.stringify(texts);
+    if (persisted.key === key && persisted.texts === signature) return;
+    const { name, book } = await fleetStore.editBook(key, (book, api) => putResident(book, api.newWorldInfoEntryTemplate, texts));
+    // 知识书在这一回扫描里载入于落盘之前：新建出来的条目要手动带进这一回。
+    for (const entry of Object.values(book.entries)) {
+        if (residentEntry(entry) && !managed.some(have => have.uid === entry.uid)) {
+            const carried = { ...entry, world: name };
+            managed.push(carried);
+            sources.chatLore.push(carried);
+        }
+    }
+    persisted = { key, texts: signature };
+}
+
+// 时代盘开着时，消息有变动就重读快照。变量写回比渲染事件晚半步，所以缓一缓再读。
+function scheduleBoard() {
+    clearTimeout(boardTimer);
+    if (!eraBoard.visible) return;
+    boardTimer = setTimeout(() => eraBoard.refresh(), 350);
+}
 
 function profile() {
     return settings.profiles.find(item => item.id === settings.activeId);
@@ -1012,6 +1067,8 @@ async function loadCatalog() {
 
 async function openPanel(event) {
     openingButton = event.currentTarget;
+    // 属于《进化长征》的会话走时代盘；其余的会话仍是群星科技图。
+    if (link.linked()) return eraBoard.open(event);
     if (!dialog) {
         dialog = buildShell();
         bindShell();
@@ -1056,23 +1113,30 @@ function mount() {
             }
         });
     }
+    for (const name of ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED',
+        'MESSAGE_UPDATED', 'MESSAGE_SWIPE_DELETED']) {
+        if (eventTypes[name]) eventSource.on(eventTypes[name], scheduleBoard);
+    }
+    eventSource.on('mag_variable_update_ended', scheduleBoard);
+    eventSource.on('mag_variable_initialized', scheduleBoard);
     void syncFleet();
     const menu = document.getElementById('extensionsMenu');
     const settingsArea = document.getElementById('extensions_settings2') ?? document.getElementById('extensions_settings');
-    if (menu && !document.getElementById('stt-open-menu')) {
+    // 入口的 id 与群星科研台错开：两个扩展装在同一个酒馆里时，谁的入口都不少。
+    if (menu && !document.getElementById('jh-open-menu')) {
         const shortcut = button(NAME, openPanel, 'list-group-item flex-container');
-        shortcut.id = 'stt-open-menu';
+        shortcut.id = 'jh-open-menu';
         menu.append(shortcut);
     }
-    if (settingsArea && !document.getElementById('stt-open-settings')) {
+    if (settingsArea && !document.getElementById('jh-open-settings')) {
         const settingsButton = button('打开' + NAME, openPanel, 'menu_button');
-        settingsButton.id = 'stt-open-settings';
+        settingsButton.id = 'jh-open-settings';
         settingsArea.append(settingsButton);
     }
     const composer = document.getElementById('leftSendForm');
-    if (composer && !document.getElementById('stt-open-composer')) {
+    if (composer && !document.getElementById('jh-open-composer')) {
         const composerButton = iconButton('✧', '打开' + NAME, openPanel);
-        composerButton.id = 'stt-open-composer';
+        composerButton.id = 'jh-open-composer';
         composer.append(composerButton);
     }
 }

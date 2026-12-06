@@ -1,0 +1,447 @@
+// 进化科研台 · 时代盘
+//
+// 属于《进化长征》的会话里，面板是这一盘：上面是这一局的概况与在研，中间是当前时代的科技图，
+// 右边是选中节点的档案，下面是新芽托盘与结算记录。每次都从最新快照整体重算，盘上不存任何进度。
+//
+//   点亮   读最新快照 → 规则引擎算出各节点的状态 → 重画
+//   立项   经 MVU 写进快照，再把指令填进输入框，由玩家随下一句发出
+//   留芽   同上，走的是只有玩家能用的操作通道
+//
+// 填进输入框的指令随玩家的话进了聊天记录：日后重放、重生成，这一步照样成立。
+
+import * as Engine from './engine.mjs';
+import { STATUS_NAMES, eraBoard } from './era.mjs';
+import { createEraGraph } from './era-graph.mjs';
+import { cardBuild } from './catalog.mjs';
+import { appendDirective } from './mvu-link.mjs';
+import { effectText } from './resident.mjs';
+
+const TAG = '进化科研台';
+const LOG_LINES = 14;
+
+export function createEraBoard({ link, getContext, element, button, loadData }) {
+    let dialog;
+    let graph;
+    let index;
+    let details;
+    let checked = '';
+    let model = null;
+    let selected = '';
+    let busy = false;
+    let noteTimer;
+    let openingButton;
+    let elements;
+
+    // keep 为真的提示是给玩家看的操作结果，重读快照时不冲掉。
+    function notice(text, duration = 6000, keep = false) {
+        clearTimeout(noteTimer);
+        elements.alert.hidden = false;
+        elements.alert.textContent = text;
+        elements.alert.dataset.keep = String(keep);
+        if (duration) noteTimer = setTimeout(() => { elements.alert.hidden = true; }, duration);
+    }
+
+    function hint(parent, text) {
+        if (text) parent.append(element('p', text, 'jh-hint'));
+    }
+
+    function section(parent, title) {
+        const box = element('section', '', 'jh-section');
+        box.append(element('h3', title, 'jh-section-title'));
+        parent.append(box);
+        return box;
+    }
+
+    // 已掌握的东西：研究取得的、买到过的部件、长成的新枝。
+    function mastered(tree) {
+        return new Set([
+            ...tree.科研.$已掌握, ...tree.种族.$已掌握,
+            ...Object.entries(tree.科研.$新枝).filter(([, grown]) => grown.阶段 === '长成').map(([id]) => id),
+        ]);
+    }
+
+    // ---------- 各块 ----------
+
+    function chip(label, value, className = '') {
+        const box = element('span', '', 'jh-chip ' + className);
+        box.append(element('i', label, 'jh-chip-label'), element('b', value, 'jh-chip-value'));
+        return box;
+    }
+
+    function renderStatus() {
+        const { tree, era, act } = model;
+        const civ = tree.文明;
+        elements.facts.replaceChildren(
+            chip('幕', act), chip('时代', era.name), chip('纪年', civ.纪年 || '—'), chip('社会形态', civ.社会形态 || '—'),
+            chip('人口', String(civ.人口)), chip('疆域', String(civ.疆域)), chip('稳定', String(civ.稳定)),
+            chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('轮次', String(tree.科研.$轮)),
+        );
+        const meters = element('span', '', 'jh-meters');
+        meters.append(element('i', '每轮产出', 'jh-chip-label'));
+        for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, String(value)));
+        for (const [name, value] of Object.entries(civ.修正)) meters.append(chip(name, (value >= 0 ? '+' : '') + value + '%', 'jh-chip-mod'));
+        elements.facts.append(meters);
+
+        elements.research.replaceChildren();
+        const active = Object.entries(tree.科研.在研);
+        if (!active.length) elements.research.append(element('p', '没有在研的项目。在图上点一个亮边的节点立项。', 'jh-empty'));
+        for (const [id, project] of active) {
+            const row = element('div', '', 'jh-project');
+            const ratio = project.花费 > 0 ? Math.min(1, project.进度 / project.花费) : 0;
+            const bar = element('div', '', 'jh-bar');
+            bar.append(Object.assign(element('i'), { style: `width:${Math.round(ratio * 100)}%` }));
+            row.append(
+                element('strong', project.名称),
+                element('span', `${project.类别} · ${Math.round(project.进度)} / ${project.花费}${project.已提升 ? ' · 已提升' : ''}`, 'jh-project-note'),
+                bar,
+            );
+            row.addEventListener('click', () => select(id));
+            elements.research.append(row);
+        }
+
+        elements.exits.replaceChildren();
+        if (!model.exits.length) elements.exits.append(element('p', '这个时代没有出路。', 'jh-empty'));
+        for (const exit of model.exits) {
+            const box = element('span', '', 'jh-exit' + (exit.lit ? ' is-lit' : ''));
+            box.title = exit.kind === 'main'
+                ? `出路 · ${exit.name}：掌握这个时代 ${Math.round((era.threshold ?? 0) * 100)}% 的东西${era.milestones?.length ? '，并掌握里程碑' : ''}。现在 ${exit.done} / ${exit.total}。`
+                : `${exit.label} → ${exit.name}`;
+            box.append(element('i', exit.label), element('b', exit.name), element('span', `${exit.done} / ${exit.total}`));
+            elements.exits.append(box);
+        }
+    }
+
+    function renderBoardbar() {
+        const learned = model.nodes.filter(item => item.status === 'learned').length;
+        const grown = model.nodes.filter(item => item.kind === 'grown').length;
+        elements.boardName.replaceChildren(
+            element('strong', model.era.name),
+            element('span', `盘上 ${model.nodes.length} 件 · 已掌握 ${learned} · 新枝 ${grown}`),
+        );
+    }
+
+    // 前置里的一项：盘上有的点得过去，不在盘上的只写名字。
+    function reference(id) {
+        const node = index.byId.get(id);
+        const label = node?.name ?? model.tree.科研.$新枝[id]?.名称 ?? id;
+        if (!model.nodes.some(item => item.id === id)) return element('span', label, 'jh-reference is-off');
+        const ref = button(label, () => select(id), 'jh-reference');
+        if (mastered(model.tree).has(id)) ref.classList.add('is-done');
+        return ref;
+    }
+
+    function requirementRow(group, known) {
+        const row = element('div', '', 'jh-req-row');
+        const met = group.some(id => known.has(id));
+        row.append(element('span', met ? '✓' : '○', 'jh-check' + (met ? ' is-done' : '')));
+        if (group.length > 1) row.append(element('span', '任选一项', 'jh-option-label'));
+        group.forEach((id, position) => {
+            if (position) row.append(element('span', '或', 'jh-option-label'));
+            row.append(reference(id));
+        });
+        return row;
+    }
+
+    function renderInspector() {
+        const host = elements.detail;
+        const actions = elements.actions;
+        host.replaceChildren();
+        actions.replaceChildren();
+        const item = model.nodes.find(node => node.id === selected);
+        if (!item) {
+            elements.inspector.dataset.open = 'false';
+            return;
+        }
+        elements.inspector.dataset.open = 'true';
+        const tree = model.tree;
+        const known = mastered(tree);
+        const title = elements.inspectorTitle;
+        if (item.kind === 'grown') {
+            const grown = tree.科研.$新枝[item.id];
+            title.replaceChildren(
+                element('div', `新枝 · ${grown.类型}${grown.小类 ? ' · ' + grown.小类 : ''} · ${item.id}`, 'jh-detail-type'),
+                element('h2', item.name), element('span', grown.阶段, 'jh-status is-' + item.status),
+            );
+            const facts = section(host, '来历');
+            hint(facts, '缘起：' + grown.缘起);
+            hint(facts, '说明：' + grown.说明);
+            hint(facts, '留于 ' + (grown.留于纪年 || '—'));
+            hint(facts, '挂在「' + (index.byId.get(grown.父节点)?.name ?? tree.科研.$新枝[grown.父节点]?.名称 ?? grown.父节点) + '」下');
+            hint(section(host, '效果'), effectText(grown.效果, index) || '没有数值效果');
+            if (tree.科研.在研[item.id]) hint(host, `在研：${Math.round(tree.科研.在研[item.id].进度)} / ${grown.花费}`);
+            return;
+        }
+        const node = index.byId.get(item.ref ?? item.id);
+        const dossier = model.detail(item.id);
+        title.replaceChildren(
+            element('div', [node.laneName, model.era.name, node.id].filter(Boolean).join(' · '), 'jh-detail-type'),
+            element('h2', node.name),
+            element('span', item.kind === 'context' ? '来路' : STATUS_NAMES[item.status], 'jh-status is-' + item.status),
+        );
+        hint(host, dossier?.summary ?? '没有档案文字。');
+        if (item.kind === 'context') {
+            hint(host, '这件是更早的时代留下的。' + (known.has(node.id) ? '已经掌握。' : ''));
+            return;
+        }
+        if (node.requires.length || node.conditions.length) {
+            const needs = section(host, '前置与条件');
+            node.requires.forEach(group => needs.append(requirementRow(group, known)));
+            for (const condition of node.conditions) hint(needs, '另核对：' + condition);
+        }
+        if (node.boost) hint(section(host, '提升'), node.boost);
+        const effects = effectText(node.effects, index);
+        if (effects) hint(section(host, '效果'), effects);
+        if (dossier?.unlock) hint(section(host, '解锁'), dossier.unlock);
+        hint(section(host, '研究量'), `${node.cost ?? '—'}，按每轮的「${node.meter || '科研产出'}」累计`);
+        const project = tree.科研.在研[item.id];
+        if (project) {
+            hint(host, `在研：${Math.round(project.进度)} / ${project.花费}${project.已提升 ? '，已经提升过' : ''}`);
+        } else if (item.status === 'ready') {
+            const start = button('立项', () => found(item.id), 'jh-action jh-primary');
+            start.dataset.focusKey = 'found';
+            actions.append(start);
+        } else if (item.status === 'locked') {
+            hint(host, node.mode === 'event' || node.conditions.length ? '这一件靠事件取得，由叙事申报。' : '前置或阶位门还没满足。');
+        }
+    }
+
+    function sproutCard(key, sprout) {
+        const card = element('article', '', 'jh-sprout');
+        const parent = index.byId.get(sprout.父节点)?.name ?? model.tree.科研.$新枝[sprout.父节点]?.名称 ?? sprout.父节点;
+        const effects = effectText(sprout.效果, index);
+        card.append(
+            element('strong', sprout.名称),
+            element('span', `${key} · ${sprout.类型}${sprout.小类 ? ' · ' + sprout.小类 : ''} · 挂在「${parent}」下 · 第 ${sprout.提出轮} 轮提出`, 'jh-sprout-note'),
+            element('p', sprout.缘起, 'jh-sprout-line'),
+            element('p', sprout.说明 + (effects ? `（${effects}）` : ''), 'jh-sprout-line'),
+        );
+        const buttons = element('div', '', 'jh-sprout-actions');
+        const keep = button('留下', () => operate('留芽', key, sprout.名称), 'jh-action jh-primary');
+        keep.dataset.focusKey = 'keep-' + key;
+        const drop = button('丢下', () => operate('弃芽', key, sprout.名称), 'jh-action');
+        drop.dataset.focusKey = 'drop-' + key;
+        buttons.append(keep, drop);
+        card.append(buttons);
+        return card;
+    }
+
+    function renderTray() {
+        const tree = model.tree;
+        const sprouts = Object.entries(tree.科研.新芽);
+        elements.sprouts.replaceChildren();
+        if (!sprouts.length) elements.sprouts.append(element('p', '叙事还没有提议新的东西。', 'jh-empty'));
+        for (const [key, sprout] of sprouts) elements.sprouts.append(sproutCard(key, sprout));
+
+        elements.grown.replaceChildren();
+        const grown = Object.entries(tree.科研.$新枝).filter(([, item]) => item.时代 === model.era.id);
+        if (!grown.length) elements.grown.append(element('p', '这个时代还没有留下新枝。', 'jh-empty'));
+        for (const [id, item] of grown) {
+            const row = element('div', '', 'jh-grown');
+            row.append(
+                button(item.名称, () => select(id), 'jh-reference'),
+                element('span', `${item.类型}${item.小类 ? ' · ' + item.小类 : ''} · ${item.阶段}`, 'jh-sprout-note'),
+            );
+            if (model.nodes.some(node => node.id === id)) row.addEventListener('click', () => graph.focus(id));
+            elements.grown.append(row);
+        }
+    }
+
+    function renderLog() {
+        elements.log.replaceChildren(...model.tree.科研.$日志.slice(-LOG_LINES).map(line => element('li', line)));
+        elements.logOpen.hidden = !model.tree.科研.$日志.length;
+    }
+
+    // ---------- 整盘 ----------
+
+    // 按一份快照重算并重画。保住详情面板里的键盘焦点。
+    function paint(snapshot) {
+        model = { ...snapshot, ...eraBoard(index, details, snapshot.data.stat_data) };
+        if (!model.era) throw new Error(`读不出当前的时代（$时代 是「${model.tree.科研.$时代}」）。`);
+        if (!model.nodes.some(item => item.id === selected)) selected = '';
+        const focused = elements.inspector.contains(document.activeElement) ? document.activeElement.dataset.focusKey : '';
+        renderStatus();
+        renderBoardbar();
+        graph.draw(model, selected);
+        renderInspector();
+        renderTray();
+        renderLog();
+        if (focused) elements.inspector.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    }
+
+    function refresh() {
+        if (!dialog?.open) return;
+        clearTimeout(noteTimer);
+        const snapshot = link.read();
+        if (!snapshot) {
+            elements.shell.hidden = true;
+            elements.wait.hidden = false;
+            return;
+        }
+        elements.shell.hidden = false;
+        elements.wait.hidden = true;
+        try {
+            paint(snapshot);
+        } catch (error) {
+            console.error(TAG, error);
+            notice('算不出盘面：' + error.message, 0);
+            return;
+        }
+        if (elements.alert.dataset.keep !== 'true') elements.alert.hidden = true;
+    }
+
+    function select(id) {
+        selected = id;
+        graph.select(id);
+        renderInspector();
+    }
+
+    // ---------- 动作 ----------
+
+    function found(id) {
+        const name = index.byId.get(id)?.name ?? id;
+        return act([{ op: 'replace', path: '/科研/申报/立项', value: [id] }], Engine.directive('立项', id), `已立项「${name}」`);
+    }
+
+    function operate(kind, key, name) {
+        const verb = kind === '留芽' ? '已留下' : '已丢下';
+        return act([{ op: 'replace', path: '/科研/$操作', value: [{ 操作: kind, 芽: key }] }], Engine.directive(kind, key), `${verb}「${name}」`);
+    }
+
+    // 玩家的操作：经 MVU 写进快照，再把指令填进输入框。
+    async function act(patch, line, done) {
+        if (busy) return;
+        busy = true;
+        for (const item of dialog.querySelectorAll('.jh-actions button, .jh-sprout-actions button')) item.disabled = true;
+        try {
+            const after = await link.write(patch);
+            const filled = appendDirective(document.querySelector('#send_textarea'), line);
+            paint(after);
+            notice(`${done}。${filled ? '指令已填进输入框，随你的下一句发出。' : ''}`, 6000, true);
+        } catch (error) {
+            console.error(TAG, error);
+            notice('没有写成：' + error.message, 9000, true);
+            try {
+                refresh();
+            } catch (ignored) {
+                // 重画失败就留着原样，提示已经在上面了。
+            }
+        } finally {
+            busy = false;
+        }
+    }
+
+    // ---------- 外壳 ----------
+
+    function build() {
+        const box = element('dialog', '', 'stt-dialog jh-dialog');
+        box.setAttribute('aria-labelledby', 'jh-title');
+        box.innerHTML = `
+            <div class="jh-shell">
+                <header class="jh-header">
+                    <h1 id="jh-title">进化科研台</h1>
+                    <button type="button" class="jh-refresh">刷新</button>
+                    <button type="button" class="jh-close stt-icon" aria-label="关闭科研台">×</button>
+                </header>
+                <div class="jh-alert" role="status" hidden></div>
+                <div class="jh-facts"></div>
+                <div class="jh-status">
+                    <section class="jh-research-box" aria-label="在研"><h3>在研</h3><div class="jh-research"></div></section>
+                    <section class="jh-exits-box" aria-label="出路"><h3>出路</h3><div class="jh-exits"></div></section>
+                </div>
+                <div class="jh-main">
+                    <section class="jh-board" aria-label="时代盘">
+                        <div class="jh-boardbar">
+                            <div class="jh-board-name"></div>
+                            <div class="jh-board-actions">
+                                <button type="button" class="stt-icon jh-minus" aria-label="缩小图面">−</button>
+                                <button type="button" class="stt-icon jh-plus" aria-label="放大图面">+</button>
+                                <button type="button" class="jh-fit" aria-label="适应图面">全览</button>
+                            </div>
+                        </div>
+                        <div class="jh-graph" aria-label="可拖动和缩放的科技图"></div>
+                        <footer class="jh-legend">
+                            <span><i class="jh-dot is-learned"></i>已掌握</span>
+                            <span><i class="jh-dot is-active"></i>在研</span>
+                            <span><i class="jh-dot is-ready"></i>可立项</span>
+                            <span><i class="jh-dot is-event"></i>等事件</span>
+                            <span><i class="jh-dot is-grown"></i>新枝</span>
+                            <span><i class="jh-dot"></i>未放开</span>
+                            <span class="jh-line-key">虚线表示任选前置</span>
+                        </footer>
+                    </section>
+                    <aside class="jh-inspector" aria-label="节点档案" data-open="false">
+                        <div class="jh-inspector-top">
+                            <div class="jh-inspector-title"></div>
+                            <button type="button" class="jh-hide-detail stt-icon" aria-label="收起详情">×</button>
+                        </div>
+                        <div class="jh-detail"></div>
+                        <footer class="jh-actions"></footer>
+                    </aside>
+                </div>
+                <footer class="jh-tray">
+                    <section class="jh-tray-box" aria-label="新芽托盘">
+                        <h3>新芽 <span class="jh-tray-note">叙事提议、等你决定留不留的东西</span></h3>
+                        <div class="jh-sprouts"></div>
+                    </section>
+                    <section class="jh-tray-box" aria-label="新枝与结算记录">
+                        <h3>这个时代留下的新枝</h3>
+                        <div class="jh-grown"></div>
+                        <details class="jh-logbox"><summary>结算记录</summary><ol class="jh-log"></ol></details>
+                    </section>
+                </footer>
+            </div>
+            <p class="jh-wait" hidden>这段会话的最新一条消息上还没有《进化长征》的变量。发过一句话之后再打开。</p>`;
+        document.body.append(box);
+        const find = selector => box.querySelector(selector);
+        elements = {
+            shell: find('.jh-shell'), alert: find('.jh-alert'), wait: find('.jh-wait'),
+            facts: find('.jh-facts'), research: find('.jh-research'), exits: find('.jh-exits'),
+            boardName: find('.jh-board-name'), inspector: find('.jh-inspector'), inspectorTitle: find('.jh-inspector-title'),
+            detail: find('.jh-detail'), actions: find('.jh-actions'), sprouts: find('.jh-sprouts'), grown: find('.jh-grown'),
+            log: find('.jh-log'), logOpen: find('.jh-logbox'),
+        };
+        graph = createEraGraph(find('.jh-graph'), select);
+        find('.jh-close').addEventListener('click', () => box.close());
+        find('.jh-refresh').addEventListener('click', refresh);
+        find('.jh-hide-detail').addEventListener('click', () => {
+            elements.inspector.dataset.open = 'false';
+            find('.jh-close').focus({ preventScroll: true });
+        });
+        find('.jh-minus').addEventListener('click', () => graph.zoom(0.8));
+        find('.jh-plus').addEventListener('click', () => graph.zoom(1.25));
+        find('.jh-fit').addEventListener('click', () => graph.fit());
+        box.addEventListener('close', () => {
+            if (box.returnValue !== 'draft') openingButton?.focus();
+        });
+        return box;
+    }
+
+    async function open(event) {
+        openingButton = event?.currentTarget;
+        dialog ??= build();
+        if (!dialog.open) {
+            dialog.returnValue = '';
+            dialog.showModal();
+            dialog.querySelector('.jh-close').focus({ preventScroll: true });
+        }
+        notice('正在读取这一局…', 0);
+        try {
+            await link.mvu();
+            const data = await loadData();
+            index = data.index;
+            details = data.details;
+        } catch (error) {
+            notice(error.message, 0);
+            return;
+        }
+        refresh();
+        graph.resize();
+        const built = cardBuild(getContext());
+        if (built && built !== index.build && checked !== built + index.build) {
+            checked = built + index.build;
+            notice(`卡里的科技目录（${built}）与插件的数据（${index.build}）不是同一次生成的，请更新其中一边。`, 0, true);
+        }
+    }
+
+    return { open, refresh, close: () => dialog?.close(), get visible() { return dialog?.open ?? false; } };
+}

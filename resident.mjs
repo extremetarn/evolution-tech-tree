@@ -1,0 +1,129 @@
+// 进化科研台 · 常驻注入
+//
+// 有些东西每一轮都得在叙事眼前，不然写着写着就走了样：现在在研什么、能立项什么，这个种族长什么样、信什么、
+// 有哪些自己的东西。插件把它们写成本会话知识书里的蓝灯条目，内容按最新快照重算，变了才写盘。
+// 这里是算内容与增删条目的部分，不碰文件；知识书的读写接在现成的聊天知识书存取上。
+
+import { resolve } from './engine.mjs';
+
+// 每一项至多列这么多件，多出的不列。
+const LIMIT = 12;
+
+// 常驻项：名称就是条目的备注。
+export const RESIDENT = [
+    { name: '当前科研', order: 930 },
+    { name: '种族与文化', order: 931 },
+];
+// 条目上认领常驻项的标记。
+export const RESIDENT_FLAG = 'jinhuaResident';
+
+// 效果写成一行：稳定 +3、科研 +5%。
+export function effectText(effects, index) {
+    return Object.entries(effects ?? {})
+        .map(([name, value]) => `${name} ${Number(value) >= 0 ? '+' : ''}${value}${index.terms.get(name)?.kind === '百分比' ? '%' : ''}`)
+        .join('、');
+}
+
+// 现在在研什么、能立项什么、上轮做成了什么。叙事申报时要点名节点，所以写成「名称〔ID〕」。
+export function researchText(tree, index, details) {
+    const research = tree.科研;
+    const lines = ['【当前科研】（这一局的科研现状，随每一轮更新）'];
+    const active = Object.entries(research.在研);
+    lines.push(active.length ? '在研：' : '在研：无');
+    for (const [id, project] of active.slice(0, LIMIT)) {
+        const node = index.byId.get(id);
+        const summary = details?.get(id)?.summary ?? research.$新枝[id]?.说明 ?? '';
+        const boost = node?.boost ? `｜提升条件：${node.boost}` : '';
+        lines.push(`- ${project.名称}〔${id}〕（${project.类别}）｜${Math.round(project.进度)} / ${project.花费}${boost}${summary ? `｜${summary}` : ''}`);
+    }
+    const ready = research.可立项.slice(0, LIMIT);
+    lines.push(research.可立项.length ? '可立项：' : '可立项：无');
+    for (const item of ready) {
+        const summary = details?.get(item.ID)?.summary;
+        lines.push(`- ${item.名称}〔${item.ID}〕（${item.类别}）${summary ? `：${summary}` : ''}`);
+    }
+    if (research.可立项.length > LIMIT) lines.push(`- 另有 ${research.可立项.length - LIMIT} 项，见科研台。`);
+    const last = [...research.上轮.完成.map(name => `完成「${name}」`), ...research.上轮.事件];
+    lines.push(`上轮：${last.length ? last.join('；') : '没有值得记的事'}`);
+    lines.push(`至此 ${research.$轮} 轮。`);
+    return lines.join('\n');
+}
+
+// 这个种族长什么样、信什么、有哪些自己的东西。长成的新枝按类归：部件归身体，科技是独门技艺，思想里小类是节庆的归节日。
+export function identityText(tree, index) {
+    const race = tree.种族;
+    const civ = tree.文明;
+    const lines = ['【种族与文化】（这一局长出来的样子，随每一轮更新）'];
+    lines.push([race.名称, race.起源环境, race.食性].filter(Boolean).join('｜') + (race.描述 ? `：${race.描述}` : ''));
+    const looks = Object.entries(race.样貌 ?? {}).filter(([, value]) => value).map(([slot, value]) => `${slot}＝${value}`);
+    if (looks.length) lines.push(`样貌：${looks.join('，')}`);
+    const traits = Object.entries(race.特性 ?? {}).filter(([, value]) => value !== '' && value !== 0).map(([name, value]) => (typeof value === 'number' ? `${name} ${value}` : value));
+    if (traits.length) lines.push(`特性：${traits.join('，')}`);
+    if (civ.哲学) lines.push(`哲学：${civ.哲学}`);
+    if (civ.社会形态) lines.push(`社会形态：${civ.社会形态}`);
+    const grown = Object.values(tree.科研.$新枝).filter(item => item.阶段 === '长成');
+    const groups = [
+        ['身体', grown.filter(item => item.类型 === '部件')],
+        ['独门技艺', grown.filter(item => item.类型 === '科技')],
+        ['节日', grown.filter(item => item.类型 === '思想' && item.小类 === '节庆')],
+        ['思想与制度', grown.filter(item => item.类型 === '思想' && item.小类 !== '节庆')],
+    ];
+    for (const [label, items] of groups) {
+        if (!items.length) continue;
+        lines.push(`${label}：`);
+        for (const item of items.slice(0, LIMIT)) {
+            const effects = effectText(item.效果, index);
+            lines.push(`- ${item.名称}${label === '思想与制度' ? `（${item.小类}）` : ''}：${item.说明}${effects ? `（${effects}）` : ''}`);
+        }
+        if (items.length > LIMIT) lines.push(`- 另有 ${items.length - LIMIT} 件。`);
+    }
+    return lines.join('\n');
+}
+
+// 按一份快照算出各常驻项的内容。不是本卡的变量树时返回空对象。
+export function residentTexts(index, details, statData) {
+    if (!statData?.文明 || !statData?.科研) return {};
+    const { tree, era } = resolve(index, statData);
+    if (!era) return {};
+    return Object.fromEntries(RESIDENT.map(item => [item.name, item.name === '当前科研' ? researchText(tree, index, details) : identityText(tree, index)]));
+}
+
+function nextUid(entries) {
+    let uid = 0;
+    while (Object.hasOwn(entries, uid)) uid++;
+    return uid;
+}
+
+export function residentEntry(entry) {
+    return RESIDENT.some(item => item.name === entry?.[RESIDENT_FLAG]) ? entry[RESIDENT_FLAG] : '';
+}
+
+// 把算好的内容落进知识书：每项一条蓝灯，常驻、不占世界书的预算、不参与递归。内容没变就不动。
+// texts 里没有的项，条目删掉。返回知识书是否有改动。
+export function putResident(book, template, texts) {
+    let changed = false;
+    for (const item of RESIDENT) {
+        const content = texts[item.name];
+        const existing = Object.values(book.entries).find(entry => entry[RESIDENT_FLAG] === item.name);
+        if (typeof content !== 'string') {
+            if (existing) {
+                delete book.entries[existing.uid];
+                changed = true;
+            }
+            continue;
+        }
+        if (!existing) {
+            const uid = nextUid(book.entries);
+            book.entries[uid] = {
+                ...structuredClone(template), uid, comment: item.name, content,
+                constant: true, addMemo: true, order: item.order, preventRecursion: true, excludeRecursion: true,
+                ignoreBudget: true, [RESIDENT_FLAG]: item.name,
+            };
+            changed = true;
+        } else if (existing.content !== content) {
+            existing.content = content;
+            changed = true;
+        }
+    }
+    return changed;
+}
