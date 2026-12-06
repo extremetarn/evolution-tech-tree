@@ -19,9 +19,15 @@ SillyTavern 前端扩展，角色卡《进化长征》的配套插件。
 
 ## 安装
 
-1. 把带着 `manifest.json` 的文件夹放进酒馆的 `data/default-user/extensions/`。多人安装时把 `default-user` 换成自己的用户目录名；配置了自定义数据目录的，从那个目录找。
-2. 确认 `extensions/<文件夹名>/manifest.json` 存在，刷新酒馆页面。
-3. 入口有三处：输入框左侧的「✧」、扩展菜单里的「进化科研台」、扩展设置里的「打开进化科研台」。
+酒馆的扩展菜单（拼图图标）里点「安装扩展」，填仓库地址，装完刷新页面：
+
+```
+https://github.com/extremetarn/evolution-tech-tree
+```
+
+手动装：把带着 `manifest.json` 的文件夹放进酒馆的 `data/default-user/extensions/`。多人安装时把 `default-user` 换成自己的用户目录名；配置了自定义数据目录的，从那个目录找。
+
+入口有三处：输入框左侧的「✧」、扩展菜单里的「进化科研台」、扩展设置里的「打开进化科研台」。
 
 从源码装、边改边看时，把本目录链过去，改完刷新页面即可：
 
