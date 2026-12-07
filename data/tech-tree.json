@@ -9331,7 +9331,7 @@
         "前置：行星联合治理。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：建筑·行政阵列、建筑·行政公署、建筑·蜂巢核心、建筑·行星行政中心、建筑·行星根束、建筑·地区治安分署、建筑·奉献神庙、建筑·哨卫联络站（另有8项）。",
+        "解锁：建筑·行政阵列、建筑·行政公署、建筑·蜂巢核心、建筑·行星行政中心、建筑·行星根束、建筑·地区治安分署、建筑·奉献神庙、建筑·哨卫联络站、建筑·国立学院、建筑·寺庙、建筑·上行链路节点、法令·祭献：财源广进、法令·祭献：其乐融融、法令·祭献：团结一心。",
         "后继：行星统一〔planetary_unification〕、全息仪式〔holographic_rituals〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -9339,7 +9339,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Unified Government",
-      "unlock": "建筑·行政阵列、建筑·行政公署、建筑·蜂巢核心、建筑·行星行政中心、建筑·行星根束、建筑·地区治安分署、建筑·奉献神庙、建筑·哨卫联络站（另有8项）。"
+      "unlock": "建筑·行政阵列、建筑·行政公署、建筑·蜂巢核心、建筑·行星行政中心、建筑·行星根束、建筑·地区治安分署、建筑·奉献神庙、建筑·哨卫联络站、建筑·国立学院、建筑·寺庙、建筑·上行链路节点、法令·祭献：财源广进、法令·祭献：其乐融融、法令·祭献：团结一心。"
     },
     {
       "id": "planetary_unification",
@@ -9524,7 +9524,7 @@
         "前置：基础星际合金。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：建筑·合金铸造厂、建筑·民用工业厂、建筑·协同履约中心、建筑·资源筒仓群、建筑·冶炼窑、建筑·地下储藏窟、区划·战仆区划、区划·劳改区划。",
+        "解锁：建筑·合金铸造厂、建筑·民用工业厂、建筑·协同履约中心、建筑·资源筒仓群、建筑·冶炼窑、建筑·地下储藏窟、区划·战仆区划、区划·劳改区划、星站模块·采矿阵列（航路驿站）。",
         "后继：行星公共服务网〔planetary_public_services〕、轨道冶金〔orbital_metallurgy〕、轨道船厂〔orbital_shipyard〕、易爆材料生产厂〔volatile_motes〕、地热水力压裂〔mining_1〕、动力外骨骼〔powered_exoskeletons〕、固态全息铸模〔alloys_1〕、纳米电路装配〔luxuries_1〕、异星天然气精炼〔exotic_gases〕、稀有水晶生产〔rare_crystals〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -9532,7 +9532,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Industrial Base",
-      "unlock": "建筑·合金铸造厂、建筑·民用工业厂、建筑·协同履约中心、建筑·资源筒仓群、建筑·冶炼窑、建筑·地下储藏窟、区划·战仆区划、区划·劳改区划。"
+      "unlock": "建筑·合金铸造厂、建筑·民用工业厂、建筑·协同履约中心、建筑·资源筒仓群、建筑·冶炼窑、建筑·地下储藏窟、区划·战仆区划、区划·劳改区划、星站模块·采矿阵列（航路驿站）。"
     },
     {
       "id": "planetary_public_services",
@@ -10149,7 +10149,7 @@
         "前置：超空间移动、轨道船厂。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰型／站型·探险船、舰型／站型·科研船。",
+        "解锁：舰型／站型·探险船、舰型／站型·科研船、星站模块·研究观测站（航路驿站）。",
         "后继：新世界协议〔colonization_1〕、行星工程〔planetary_engineering〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -10157,7 +10157,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Space Exploration",
-      "unlock": "舰型／站型·探险船、舰型／站型·科研船。"
+      "unlock": "舰型／站型·探险船、舰型／站型·科研船、星站模块·研究观测站（航路驿站）。"
     },
     {
       "id": "prosperous_unification",
@@ -10243,7 +10243,7 @@
         "没有前置节点，另核对阶位门或获取方式。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·红光束投射器（小型、中型、大型）、舰船组件·红激光发射器（小型、中型、大型）、舰船组件·红色眼束、星站模块·激光炮阵（方舟）（另有3项）。",
+        "解锁：舰船组件·红光束投射器（小型、中型、大型）、舰船组件·红激光发射器（小型、中型、大型）、舰船组件·红色眼束、星站模块·激光炮阵（恒星基地、航路驿站、星环基地、方舟）。",
         "后继：蓝激光发射器〔lasers_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -10251,7 +10251,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Red Lasers",
-      "unlock": "舰船组件·红光束投射器（小型、中型、大型）、舰船组件·红激光发射器（小型、中型、大型）、舰船组件·红色眼束、星站模块·激光炮阵（方舟）（另有3项）。"
+      "unlock": "舰船组件·红光束投射器（小型、中型、大型）、舰船组件·红激光发射器（小型、中型、大型）、舰船组件·红色眼束、星站模块·激光炮阵（恒星基地、航路驿站、星环基地、方舟）。"
     },
     {
       "id": "pd_tracking_1",
@@ -10656,7 +10656,7 @@
         "前置：管理型人工智能。",
         "基准花费 1,500。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·神经植入体（炮击）、舰船组件·神经芯片、舰船组件·基地战斗本能、舰船组件·基地火控系统（另有13项）。",
+        "解锁：舰船组件·作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·基地战斗本能（平台）、舰船组件·基地火控系统（平台）。",
         "后继：辅助火控〔auxiliary_fire_control〕、拓展战斗算法〔combat_computers_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -10664,7 +10664,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Specialized Combat Computers",
-      "unlock": "舰船组件·作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·神经植入体（炮击）、舰船组件·神经芯片、舰船组件·基地战斗本能、舰船组件·基地火控系统（另有13项）。"
+      "unlock": "舰船组件·作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·基地战斗本能（平台）、舰船组件·基地火控系统（平台）。"
     },
     {
       "id": "auxiliary_fire_control",
@@ -11555,7 +11555,7 @@
         "前置：改良偏射盾。",
         "基准花费 3,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：法令·黑曜石之纱、舰船组件·基础隐形场发生器、星站模块·隐形场发生器（航路驿站）、特质·机密研究（二级、三级）。",
+        "解锁：法令·黑曜石之纱、舰船组件·基础隐形场发生器、星站模块·隐形场发生器（航路驿站）、特质·机密研究（二级、三级）、舰船组件·迷彩、星站模块·匿踪力场（航路驿站）。",
         "后继：高级隐形场〔cloaking_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -11563,7 +11563,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Basic Cloaking Fields",
-      "unlock": "法令·黑曜石之纱、舰船组件·基础隐形场发生器、星站模块·隐形场发生器（航路驿站）、特质·机密研究（二级、三级）。"
+      "unlock": "法令·黑曜石之纱、舰船组件·基础隐形场发生器、星站模块·隐形场发生器（航路驿站）、特质·机密研究（二级、三级）、舰船组件·迷彩、星站模块·匿踪力场（航路驿站）。"
     },
     {
       "id": "detection_array",
@@ -12089,7 +12089,7 @@
         "前置：特种作战计算机、自我演化逻辑。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·先进作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·先进神经植入体（炮击）、舰船组件·先进神经芯片（另有15项）。",
+        "解锁：舰船组件·先进作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·先进神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·先进神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·基地战斗本能（平台）、舰船组件·基地火控系统（平台）。",
         "后继：智慧战斗模拟〔combat_computers_3〕、自律舰船智能〔combat_computers_autonomous〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -12097,7 +12097,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Extended Combat Algorithms",
-      "unlock": "舰船组件·先进作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·先进神经植入体（炮击）、舰船组件·先进神经芯片（另有15项）。"
+      "unlock": "舰船组件·先进作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·先进神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·先进神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·基地战斗本能（平台）、舰船组件·基地火控系统（平台）。"
     },
     {
       "id": "containment_vessel",
@@ -12363,7 +12363,7 @@
         "前置：重力传感器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·亚空间传感器、舰船组件·亚空间监测感官、星站设施·黑洞天文台、星站模块·观星站（航路驿站）。",
+        "解锁：舰船组件·亚空间传感器、舰船组件·亚空间监测感官、星站设施·黑洞天文台、星站模块·观星站（航路驿站）、星站设施·维度神庙、星站模块·维度神庙（航路驿站）。",
         "后继：快子传感器〔sensors_4〕、蒸馏泽珞〔mine_zro〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -12371,7 +12371,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Subspace Sensors",
-      "unlock": "舰船组件·亚空间传感器、舰船组件·亚空间监测感官、星站设施·黑洞天文台、星站模块·观星站（航路驿站）。"
+      "unlock": "舰船组件·亚空间传感器、舰船组件·亚空间监测感官、星站设施·黑洞天文台、星站模块·观星站（航路驿站）、星站设施·维度神庙、星站模块·维度神庙（航路驿站）。"
     },
     {
       "id": "space_science_5",
@@ -12540,7 +12540,7 @@
         "前置：基础隐形场、护盾。",
         "基准花费 6,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·高级隐形场发生器。",
+        "解锁：舰船组件·高级隐形场发生器、舰船组件·先进迷彩。",
         "后继：精英隐形场〔cloaking_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -12548,7 +12548,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Advanced Cloaking Fields",
-      "unlock": "舰船组件·高级隐形场发生器。"
+      "unlock": "舰船组件·高级隐形场发生器、舰船组件·先进迷彩。"
     },
     {
       "id": "hyper_drive_3",
@@ -13016,14 +13016,14 @@
         "前置：拓展战斗算法、正电子人工智能。",
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·智慧作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·智慧神经植入体（炮击）、舰船组件·智慧神经芯片（另有13项）。"
+        "解锁：舰船组件·智慧作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·智慧神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·智慧神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Sapient Combat Simulations",
-      "unlock": "舰船组件·智慧作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·智慧神经植入体（炮击）、舰船组件·智慧神经芯片（另有13项）。"
+      "unlock": "舰船组件·智慧作战电脑（炮击、航母、战列、哨戒、平台、攻坚、蜂群）、舰船组件·智慧神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·智慧神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）。"
     },
     {
       "id": "combat_computers_autonomous",
@@ -13049,14 +13049,14 @@
         "前置：拓展战斗算法。",
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·自治神经植入体（炮击、航母、战列、哨戒、平台、攻坚、支援、压制）、舰船组件·自治神经芯片、舰船组件·自律舰船智能（另有12项）。"
+        "解锁：舰船组件·自治神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·自治神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·自律舰船智能（炮击、航母、战列、哨戒、平台、攻坚、蜂群）。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Autonomous Ship Intellects",
-      "unlock": "舰船组件·自治神经植入体（炮击、航母、战列、哨戒、平台、攻坚、支援、压制）、舰船组件·自治神经芯片、舰船组件·自律舰船智能（另有12项）。"
+      "unlock": "舰船组件·自治神经植入体（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·自治神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·自律舰船智能（炮击、航母、战列、哨戒、平台、攻坚、蜂群）。"
     },
     {
       "id": "synchronized_defences",
@@ -13160,7 +13160,7 @@
         "前置：高级隐形场、先进护盾。",
         "基准花费 12,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·精英隐形场发生器。",
+        "解锁：舰船组件·精英隐形场发生器、舰船组件·精英迷彩。",
         "后继：暗物质隐形场〔cloaking_dark_matter〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -13168,7 +13168,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Elite Cloaking Fields",
-      "unlock": "舰船组件·精英隐形场发生器。"
+      "unlock": "舰船组件·精英隐形场发生器、舰船组件·精英迷彩。"
     },
     {
       "id": "gateway_activation",
@@ -13842,14 +13842,14 @@
         "前置：暗物质偏导护盾、精英隐形场。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·暗物质隐形场发生器。"
+        "解锁：舰船组件·暗物质隐形场发生器、舰船组件·暗物质迷彩。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Dark Matter Cloaking Fields",
-      "unlock": "舰船组件·暗物质隐形场发生器。"
+      "unlock": "舰船组件·暗物质隐形场发生器、舰船组件·暗物质迷彩。"
     },
     {
       "id": "dark_matter_power_core",
@@ -15180,14 +15180,14 @@
         "前置：全息影像娱乐。",
         "基准花费 1,500。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：建筑·极乐娱乐广场。"
+        "解锁：建筑·极乐娱乐广场、决议·高级休闲套餐、决议·理想盛典。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Hyper-Entertainment Forum",
-      "unlock": "建筑·极乐娱乐广场。"
+      "unlock": "建筑·极乐娱乐广场、决议·高级休闲套餐、决议·理想盛典。"
     },
     {
       "id": "maulers",
@@ -15241,7 +15241,7 @@
         "前置：颚蚁。",
         "基准花费 1,250。",
         "获取方式：研究，立项后每轮累计进度",
-        "基准指标：-5% Mauler Build Cost、+25% Juvenile Mauler Build Speed、+25% Mature Mauler Build Speed、+25% Elder Mauler Build Speed、+25% Juvenile Offspring Mauler Build Speed（另有2项）。"
+        "基准指标：-5% Mauler Build Cost、+25% Juvenile Mauler Build Speed、+25% Mature Mauler Build Speed、+25% Elder Mauler Build Speed、+25% Juvenile Offspring Mauler Build Speed、+25% Mature Offspring Mauler Build Speed、+25% Elder Offspring Mauler Build Speed。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
@@ -15501,13 +15501,15 @@
         "前置：织蛛。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·装填阻扰器。",
         "后继：火力干扰器〔weaver_bio_anti_fire_rate_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Reload Jammer"
+      "english": "Reload Jammer",
+      "unlock": "舰船组件·装填阻扰器。"
     },
     {
       "id": "weaver_bio_confuser_1",
@@ -15533,13 +15535,15 @@
         "前置：织蛛。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·幽暗孢子。",
         "后继：缠结脉冲〔weaver_bio_confuser_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Gloom Spores"
+      "english": "Gloom Spores",
+      "unlock": "舰船组件·幽暗孢子。"
     },
     {
       "id": "weaver_bio_fire_rate_1",
@@ -15565,13 +15569,15 @@
         "前置：织蛛。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·织蛛生物场发生器。",
         "后继：织蛛增益发射器〔weaver_bio_fire_rate_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Weaver Biofield Generators"
+      "english": "Weaver Biofield Generators",
+      "unlock": "舰船组件·织蛛生物场发生器。"
     },
     {
       "id": "weaver_bio_healing_1",
@@ -15597,13 +15603,15 @@
         "前置：织蛛。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·孢子发射器。",
         "后继：改良孢子发射器〔weaver_bio_healing_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Spore Launcher"
+      "english": "Spore Launcher",
+      "unlock": "舰船组件·孢子发射器。"
     },
     {
       "id": "weaver_build_speed",
@@ -15629,7 +15637,7 @@
         "前置：织蛛。",
         "基准花费 1,250。",
         "获取方式：研究，立项后每轮累计进度",
-        "基准指标：-5% Weaver Build Cost、+25% Juvenile Weaver Build Speed、+25% Mature Weaver Build Speed、+25% Elder Weaver Build Speed、+25% Juvenile Offspring Weaver Build Speed（另有2项）。"
+        "基准指标：-5% Weaver Build Cost、+25% Juvenile Weaver Build Speed、+25% Mature Weaver Build Speed、+25% Elder Weaver Build Speed、+25% Juvenile Offspring Weaver Build Speed、+25% Mature Offspring Weaver Build Speed、+25% Elder Offspring Weaver Build Speed。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
@@ -15661,13 +15669,15 @@
         "前置：织蛛。",
         "基准花费 1,500。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·矢量锁定大炮。",
         "后继：酶解撒网器〔weaver_bio_anti_evasion_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Vector Lock Cannon"
+      "english": "Vector Lock Cannon",
+      "unlock": "舰船组件·矢量锁定大炮。"
     },
     {
       "id": "weaver_bio_evasion_1",
@@ -15693,13 +15703,15 @@
         "前置：织蛛。",
         "基准花费 1,500。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·能量增幅器。",
         "后继：缠绕荚舱发射器〔weaver_bio_evasion_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Energy Burster"
+      "english": "Energy Burster",
+      "unlock": "舰船组件·能量增幅器。"
     },
     {
       "id": "gargantuan_evolution",
@@ -16327,7 +16339,7 @@
         "前置：人工繁育。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰型／站型·岩居兽幼体、舰型／站型·精英绿水晶碎片、舰型／站型·精英红水晶碎片、舰型／站型·精英蓝水晶碎片、舰型／站型·精英黄水晶碎片、舰型／站型·绿水晶碎片、舰型／站型·红水晶碎片、舰型／站型·蓝水晶碎片（另有3项）。",
+        "解锁：舰型／站型·岩居兽幼体、舰型／站型·精英绿水晶碎片、舰型／站型·精英红水晶碎片、舰型／站型·精英蓝水晶碎片、舰型／站型·精英黄水晶碎片、舰型／站型·绿水晶碎片、舰型／站型·红水晶碎片、舰型／站型·蓝水晶碎片、舰型／站型·黄水晶碎片、舰型／站型·太空巨鲸幼崽、舰型／站型·虚空幼虫。",
         "后继：代谢气体〔metabolic_gases〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -16335,7 +16347,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Improved Incubators",
-      "unlock": "舰型／站型·岩居兽幼体、舰型／站型·精英绿水晶碎片、舰型／站型·精英红水晶碎片、舰型／站型·精英蓝水晶碎片、舰型／站型·精英黄水晶碎片、舰型／站型·绿水晶碎片、舰型／站型·红水晶碎片、舰型／站型·蓝水晶碎片（另有3项）。"
+      "unlock": "舰型／站型·岩居兽幼体、舰型／站型·精英绿水晶碎片、舰型／站型·精英红水晶碎片、舰型／站型·精英蓝水晶碎片、舰型／站型·精英黄水晶碎片、舰型／站型·绿水晶碎片、舰型／站型·红水晶碎片、舰型／站型·蓝水晶碎片、舰型／站型·黄水晶碎片、舰型／站型·太空巨鲸幼崽、舰型／站型·虚空幼虫。"
     },
     {
       "id": "psionic_suppression",
@@ -16388,13 +16400,15 @@
         "前置：矢量锁定大炮。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·酶解撒网器。",
         "后继：寻觅碎片阵列〔weaver_bio_anti_evasion_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Enzymatic Webcaster"
+      "english": "Enzymatic Webcaster",
+      "unlock": "舰船组件·酶解撒网器。"
     },
     {
       "id": "weaver_bio_anti_fire_rate_2",
@@ -16420,13 +16434,15 @@
         "前置：装填阻扰器。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·火力干扰器。",
         "后继：心智导弹〔weaver_bio_anti_fire_rate_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Fire Disrupter"
+      "english": "Fire Disrupter",
+      "unlock": "舰船组件·火力干扰器。"
     },
     {
       "id": "weaver_bio_confuser_2",
@@ -16452,13 +16468,15 @@
         "前置：幽暗孢子。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·缠结脉冲。",
         "后继：神经浩劫〔weaver_bio_confuser_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Tangle Pulse"
+      "english": "Tangle Pulse",
+      "unlock": "舰船组件·缠结脉冲。"
     },
     {
       "id": "weaver_bio_evasion_2",
@@ -16484,13 +16502,15 @@
         "前置：能量增幅器。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·缠绕荚舱发射器。",
         "后继：敏捷尖峰阵列〔weaver_bio_evasion_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Tangler Pod Launcher"
+      "english": "Tangler Pod Launcher",
+      "unlock": "舰船组件·缠绕荚舱发射器。"
     },
     {
       "id": "weaver_bio_fire_rate_2",
@@ -16516,13 +16536,15 @@
         "前置：织蛛生物场发生器。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·织蛛增益发射器。",
         "后继：织蛛有机科技增幅器〔weaver_bio_fire_rate_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Weaver Booster Blaster"
+      "english": "Weaver Booster Blaster",
+      "unlock": "舰船组件·织蛛增益发射器。"
     },
     {
       "id": "weaver_bio_healing_2",
@@ -16548,13 +16570,15 @@
         "前置：孢子发射器。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·改良孢子发射器。",
         "后继：先进孢子发射器〔weaver_bio_healing_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Improved Spore Launcher"
+      "english": "Improved Spore Launcher",
+      "unlock": "舰船组件·改良孢子发射器。"
     },
     {
       "id": "adaptive_combat_algorithms",
@@ -16861,14 +16885,14 @@
         "前置：可控变异。",
         "基准花费 2,000。",
         "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
-        "解锁：舰船组件·先进神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·自治神经芯片（炮击、航母）（另有22项）。"
+        "解锁：舰船组件·先进神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·自治神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·预知接口（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·智慧神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Combat Computer Bio-integration",
-      "unlock": "舰船组件·先进神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·自治神经芯片（炮击、航母）（另有22项）。"
+      "unlock": "舰船组件·先进神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·自治神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·预知接口（炮击、航母、战列、哨戒、攻坚、蜂群）、舰船组件·智慧神经芯片（炮击、航母、战列、哨戒、攻坚、蜂群）。"
     },
     {
       "id": "hyper_drive_bio_integration",
@@ -17089,7 +17113,7 @@
         "前置：社会文化历史。",
         "基准花费 2,500。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：建筑·高阶纪念庇所、建筑·纪念储能综合体、建筑·企业经营管理枢纽、建筑·文明传承遗址、建筑·狩猎巡礼原野、建筑·静寂之柱、建筑·原始竞技场、建筑·感官传承中心（另有5项）。",
+        "解锁：建筑·高阶纪念庇所、建筑·纪念储能综合体、建筑·企业经营管理枢纽、建筑·文明传承遗址、建筑·狩猎巡礼原野、建筑·静寂之柱、建筑·原始竞技场、建筑·感官传承中心、建筑·模拟中心、建筑·灵魂虹吸、建筑·共生地带、建筑·协同管理机构、建筑·野生动物地段。",
         "后继：本地超通讯〔hypercomms_forum〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -17097,7 +17121,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Heritage Sites",
-      "unlock": "建筑·高阶纪念庇所、建筑·纪念储能综合体、建筑·企业经营管理枢纽、建筑·文明传承遗址、建筑·狩猎巡礼原野、建筑·静寂之柱、建筑·原始竞技场、建筑·感官传承中心（另有5项）。"
+      "unlock": "建筑·高阶纪念庇所、建筑·纪念储能综合体、建筑·企业经营管理枢纽、建筑·文明传承遗址、建筑·狩猎巡礼原野、建筑·静寂之柱、建筑·原始竞技场、建筑·感官传承中心、建筑·模拟中心、建筑·灵魂虹吸、建筑·共生地带、建筑·协同管理机构、建筑·野生动物地段。"
     },
     {
       "id": "hive_cluster",
@@ -18589,14 +18613,14 @@
         "前置：改进孵化器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰型／站型·岩居兽（成长体）、舰型／站型·精英绿水晶精髓、舰型／站型·精英红水晶精髓、舰型／站型·精英蓝水晶精髓、舰型／站型·精英黄水晶精髓、舰型／站型·绿水晶精髓、舰型／站型·红水晶精髓（另有8项）。"
+        "解锁：舰型／站型·岩居兽（成长体）、舰型／站型·精英绿水晶精髓、舰型／站型·精英红水晶精髓、舰型／站型·精英蓝水晶精髓、舰型／站型·精英黄水晶精髓、舰型／站型·绿水晶精髓、舰型／站型·红水晶精髓、舰型／站型·蓝水晶精髓、舰型／站型·黄水晶精髓、舰型／站型·太空变形虫母、舰型／站型·雄性太空巨鲸、舰型／站型·雌性太空巨鲸、舰型／站型·虚空成虫、舰型／站型·虚空三头虫。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Metabolic Gases",
-      "unlock": "舰型／站型·岩居兽（成长体）、舰型／站型·精英绿水晶精髓、舰型／站型·精英红水晶精髓、舰型／站型·精英蓝水晶精髓、舰型／站型·精英黄水晶精髓、舰型／站型·绿水晶精髓、舰型／站型·红水晶精髓（另有8项）。"
+      "unlock": "舰型／站型·岩居兽（成长体）、舰型／站型·精英绿水晶精髓、舰型／站型·精英红水晶精髓、舰型／站型·精英蓝水晶精髓、舰型／站型·精英黄水晶精髓、舰型／站型·绿水晶精髓、舰型／站型·红水晶精髓、舰型／站型·蓝水晶精髓、舰型／站型·黄水晶精髓、舰型／站型·太空变形虫母、舰型／站型·雄性太空巨鲸、舰型／站型·雌性太空巨鲸、舰型／站型·虚空成虫、舰型／站型·虚空三头虫。"
     },
     {
       "id": "nano_vitality_crops",
@@ -18940,13 +18964,15 @@
         "前置：酶解撒网器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·寻觅碎片阵列。",
         "后继：捕捉加速器〔weaver_bio_anti_evasion_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Seeker Shard Array"
+      "english": "Seeker Shard Array",
+      "unlock": "舰船组件·寻觅碎片阵列。"
     },
     {
       "id": "weaver_bio_anti_fire_rate_3",
@@ -18972,13 +18998,15 @@
         "前置：火力干扰器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·心智导弹。",
         "后继：降解射线〔weaver_bio_anti_fire_rate_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Mind Missiles"
+      "english": "Mind Missiles",
+      "unlock": "舰船组件·心智导弹。"
     },
     {
       "id": "weaver_bio_confuser_3",
@@ -19004,13 +19032,15 @@
         "前置：缠结脉冲。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·神经浩劫。",
         "后继：废墟倒钩〔weaver_bio_confuser_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Neuro Scourge"
+      "english": "Neuro Scourge",
+      "unlock": "舰船组件·神经浩劫。"
     },
     {
       "id": "weaver_bio_evasion_3",
@@ -19036,13 +19066,15 @@
         "前置：缠绕荚舱发射器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·敏捷尖峰阵列。",
         "后继：电喷雾器〔weaver_bio_evasion_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Agile Spike Array"
+      "english": "Agile Spike Array",
+      "unlock": "舰船组件·敏捷尖峰阵列。"
     },
     {
       "id": "weaver_bio_fire_rate_3",
@@ -19068,13 +19100,15 @@
         "前置：织蛛增益发射器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·织蛛有机科技增幅器。",
         "后继：织蛛光环投射器〔weaver_bio_fire_rate_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Weaver Organo-Tech Amplifier"
+      "english": "Weaver Organo-Tech Amplifier",
+      "unlock": "舰船组件·织蛛有机科技增幅器。"
     },
     {
       "id": "weaver_bio_healing_3",
@@ -19100,13 +19134,15 @@
         "前置：改良孢子发射器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·先进孢子发射器。",
         "后继：适应性孢子发射器〔weaver_bio_healing_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Advanced Spore Launcher"
+      "english": "Advanced Spore Launcher",
+      "unlock": "舰船组件·先进孢子发射器。"
     },
     {
       "id": "xeno_tourism_agency",
@@ -19331,7 +19367,7 @@
         "前置：孵后。",
         "基准花费 5,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "基准指标：-5% Harbinger Build Cost、+25% Juvenile Harbinger Build Speed、+25% Mature Harbinger Build Speed、+25% Elder Harbinger Build Speed、+25% Juvenile Offspring Harbinger Build Speed（另有2项）。"
+        "基准指标：-5% Harbinger Build Cost、+25% Juvenile Harbinger Build Speed、+25% Mature Harbinger Build Speed、+25% Elder Harbinger Build Speed、+25% Juvenile Offspring Harbinger Build Speed、+25% Mature Offspring Harbinger Build Speed、+25% Elder Offspring Harbinger Build Speed。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
@@ -19440,14 +19476,14 @@
         "前置：传承遗迹、殖民集中。",
         "基准花费 5,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：建筑·纪念储能总枢纽、建筑·灵质导廊、建筑·星河纪念馆、建筑·狩猎传统枢纽、建筑·超光速通讯论坛、建筑·原始斗技大竞技场、建筑·纪念庇所枢纽、建筑·感官体验综合城（另有5项）。"
+        "解锁：建筑·纪念储能总枢纽、建筑·灵质导廊、建筑·星河纪念馆、建筑·狩猎传统枢纽、建筑·超光速通讯论坛、建筑·原始斗技大竞技场、建筑·纪念庇所枢纽、建筑·感官体验综合城、建筑·模拟复合体、建筑·共生中枢、建筑·协同论坛、建筑·协同中枢、建筑·野生动物中枢。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Local Hypercommunication",
-      "unlock": "建筑·纪念储能总枢纽、建筑·灵质导廊、建筑·星河纪念馆、建筑·狩猎传统枢纽、建筑·超光速通讯论坛、建筑·原始斗技大竞技场、建筑·纪念庇所枢纽、建筑·感官体验综合城（另有5项）。"
+      "unlock": "建筑·纪念储能总枢纽、建筑·灵质导廊、建筑·星河纪念馆、建筑·狩猎传统枢纽、建筑·超光速通讯论坛、建筑·原始斗技大竞技场、建筑·纪念庇所枢纽、建筑·感官体验综合城、建筑·模拟复合体、建筑·共生中枢、建筑·协同论坛、建筑·协同中枢、建筑·野生动物中枢。"
     },
     {
       "id": "mine_zro",
@@ -19672,14 +19708,14 @@
         "前置：远古学。",
         "基准花费 6,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·远古巨型晶片炮组（小型、中型、大型）、舰船组件·远古巨炮组（小型、中型、大型）、星站模块·远古物质投射炮阵（方舟）（另有3项）。"
+        "解锁：舰船组件·远古巨型晶片炮组（小型、中型、大型）、舰船组件·远古巨炮组（小型、中型、大型）、星站模块·远古物质投射炮阵（恒星基地、航路驿站、星环基地、方舟）。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Ancient Macro Batteries",
-      "unlock": "舰船组件·远古巨型晶片炮组（小型、中型、大型）、舰船组件·远古巨炮组（小型、中型、大型）、星站模块·远古物质投射炮阵（方舟）（另有3项）。"
+      "unlock": "舰船组件·远古巨型晶片炮组（小型、中型、大型）、舰船组件·远古巨炮组（小型、中型、大型）、星站模块·远古物质投射炮阵（恒星基地、航路驿站、星环基地、方舟）。"
     },
     {
       "id": "archaeo_missiles",
@@ -19903,14 +19939,14 @@
         "前置：远古学。",
         "基准花费 6,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·远古激能甲壳、舰船组件·远古脉冲装甲（小型、中型、大型）、舰船组件·脉冲甲壳（小型、中型、大型）、星站设施·远古脉冲装甲（方舟）。"
+        "解锁：舰船组件·远古激能甲壳、舰船组件·远古脉冲装甲（小型、中型、大型）、舰船组件·脉冲甲壳（小型、中型、大型）、星站设施·远古脉冲装甲（方舟）、星站设施·再生装甲覆层（方舟）。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Ancient Pulse Armor",
-      "unlock": "舰船组件·远古激能甲壳、舰船组件·远古脉冲装甲（小型、中型、大型）、舰船组件·脉冲甲壳（小型、中型、大型）、星站设施·远古脉冲装甲（方舟）。"
+      "unlock": "舰船组件·远古激能甲壳、舰船组件·远古脉冲装甲（小型、中型、大型）、舰船组件·脉冲甲壳（小型、中型、大型）、星站设施·远古脉冲装甲（方舟）、星站设施·再生装甲覆层（方舟）。"
     },
     {
       "id": "archaeoshield",
@@ -20801,13 +20837,15 @@
         "前置：寻觅碎片阵列。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·捕捉加速器。",
         "后继：猎物追踪器〔weaver_bio_anti_evasion_5〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Pinion Accelerator"
+      "english": "Pinion Accelerator",
+      "unlock": "舰船组件·捕捉加速器。"
     },
     {
       "id": "weaver_bio_anti_fire_rate_4",
@@ -20833,13 +20871,15 @@
         "前置：心智导弹。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·降解射线。",
         "后继：恶魔压制器〔weaver_bio_anti_fire_rate_5〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Degradation Beams"
+      "english": "Degradation Beams",
+      "unlock": "舰船组件·降解射线。"
     },
     {
       "id": "weaver_bio_confuser_4",
@@ -20865,13 +20905,15 @@
         "前置：神经浩劫。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·废墟倒钩。",
         "后继：陷阱飞镖〔weaver_bio_confuser_5〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Ruin Barbs"
+      "english": "Ruin Barbs",
+      "unlock": "舰船组件·废墟倒钩。"
     },
     {
       "id": "weaver_bio_evasion_4",
@@ -20897,13 +20939,15 @@
         "前置：敏捷尖峰阵列。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·电喷雾器。",
         "后继：闪避飞镖〔weaver_bio_evasion_5〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Electro Sprayer"
+      "english": "Electro Sprayer",
+      "unlock": "舰船组件·电喷雾器。"
     },
     {
       "id": "weaver_bio_fire_rate_4",
@@ -20929,13 +20973,15 @@
         "前置：织蛛有机科技增幅器。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·织蛛光环投射器。",
         "后继：织蛛迅捷射击器〔weaver_bio_fire_rate_5〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Weaver Aura Caster"
+      "english": "Weaver Aura Caster",
+      "unlock": "舰船组件·织蛛光环投射器。"
     },
     {
       "id": "weaver_bio_healing_4",
@@ -20961,13 +21007,15 @@
         "前置：先进孢子发射器。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·适应性孢子发射器。",
         "后继：智慧适应性孢子发射器〔weaver_bio_healing_5〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Adaptive Spore Launcher"
+      "english": "Adaptive Spore Launcher",
+      "unlock": "舰船组件·适应性孢子发射器。"
     },
     {
       "id": "archaeo_detection_scrambler",
@@ -21054,14 +21102,14 @@
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
         "应用判定：文明可将研究成果用于编制建筑复兴、舰队动员、防御、物资采购等高阶法令。",
-        "解锁：法令·诏令：建筑复兴（游牧）、法令·诏令：孤注一掷、法令·诏令：堡垒宣言、法令·诏令：伟大舰队、法令·诏令：民心所向、法令·诏令：细大无遗（游牧）（另有3项）。"
+        "解锁：法令·诏令：建筑复兴（游牧）、法令·诏令：孤注一掷、法令·诏令：堡垒宣言、法令·诏令：伟大舰队、法令·诏令：民心所向、法令·诏令：细大无遗（游牧）、法令·诏令：科学革命（荒野）、法令·诏令：权力意志。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Ascension Theory",
-      "unlock": "法令·诏令：建筑复兴（游牧）、法令·诏令：孤注一掷、法令·诏令：堡垒宣言、法令·诏令：伟大舰队、法令·诏令：民心所向、法令·诏令：细大无遗（游牧）（另有3项）。"
+      "unlock": "法令·诏令：建筑复兴（游牧）、法令·诏令：孤注一掷、法令·诏令：堡垒宣言、法令·诏令：伟大舰队、法令·诏令：民心所向、法令·诏令：细大无遗（游牧）、法令·诏令：科学革命（荒野）、法令·诏令：权力意志。"
     },
     {
       "id": "biomechanics",
@@ -21120,7 +21168,7 @@
         "前置：可控变异。",
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·弹性组织。",
+        "解锁：舰船组件·弹性组织、舰船组件·狂战腺体、舰船组件·催化囊袋、舰船组件·战斗突触。",
         "基准指标：+3 Available Mutation Slots。",
         "后继：分裂核心〔unique_mutation_crystalline_entity〕、胃袋喷泉〔unique_mutation_cutholoid〕、吸血鞭毛〔unique_mutation_space_amoeba〕、群兽合唱〔unique_mutation_tiyanki〕、剧毒囊肿〔unique_mutation_voidworm〕、自我再生酶〔unique_mutation_restorative_enzymes〕、星养生理〔unique_mutation_starborne_biology〕。任选关系以后继节点的前置式为准。"
       ],
@@ -21129,7 +21177,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Advanced Controlled Mutations",
-      "unlock": "舰船组件·弹性组织。"
+      "unlock": "舰船组件·弹性组织、舰船组件·狂战腺体、舰船组件·催化囊袋、舰船组件·战斗突触。"
     },
     {
       "id": "unique_mutation_crystalline_entity",
@@ -21156,13 +21204,15 @@
         "社会学 · 生物学 · 星际 · T3。",
         "前置：先进可控变异。",
         "基准花费 4,000。",
-        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。"
+        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
+        "解锁：舰船组件·分裂核心。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Fissile Cores"
+      "english": "Fissile Cores",
+      "unlock": "舰船组件·分裂核心。"
     },
     {
       "id": "unique_mutation_cutholoid",
@@ -21259,13 +21309,15 @@
         "社会学 · 生物学 · 星际 · T3。",
         "前置：先进可控变异。",
         "基准花费 4,000。",
-        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。"
+        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
+        "解锁：舰船组件·群兽合唱。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Herdsong Chords"
+      "english": "Herdsong Chords",
+      "unlock": "舰船组件·群兽合唱。"
     },
     {
       "id": "unique_mutation_voidworm",
@@ -21292,13 +21344,15 @@
         "社会学 · 生物学 · 星际 · T3。",
         "前置：先进可控变异。",
         "基准花费 4,000。",
-        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。"
+        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
+        "解锁：舰船组件·剧毒囊肿。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Virulent Cysts"
+      "english": "Virulent Cysts",
+      "unlock": "舰船组件·剧毒囊肿。"
     },
     {
       "id": "unique_mutation_restorative_enzymes",
@@ -21325,13 +21379,15 @@
         "社会学 · 生物学 · 星际 · T4。",
         "前置：先进可控变异。",
         "基准花费 8,000。",
-        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。"
+        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
+        "解锁：舰船组件·自我再生酶。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Restorative Enzymes"
+      "english": "Restorative Enzymes",
+      "unlock": "舰船组件·自我再生酶。"
     },
     {
       "id": "unique_mutation_starborne_biology",
@@ -21358,13 +21414,15 @@
         "社会学 · 生物学 · 星际 · T4。",
         "前置：先进可控变异。",
         "基准花费 8,000。",
-        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。"
+        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
+        "解锁：舰船组件·星养生理。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Starborne Biology"
+      "english": "Starborne Biology",
+      "unlock": "舰船组件·星养生理。"
     },
     {
       "id": "manifest_destiny",
@@ -21450,7 +21508,7 @@
         "前置：心灵感应。",
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·预知作战本能（炮击、航母、战列、哨戒、平台、攻坚、支援、压制）、舰船组件·预知接口（另有7项）。",
+        "解锁：舰船组件·预知作战本能（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·预知接口（炮击、航母、战列、哨戒、平台、攻坚、蜂群）。",
         "后继：灵能跃迁引擎〔psi_jump_drive_1〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -21458,7 +21516,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Precognition Interface",
-      "unlock": "舰船组件·预知作战本能（炮击、航母、战列、哨戒、平台、攻坚、支援、压制）、舰船组件·预知接口（另有7项）。"
+      "unlock": "舰船组件·预知作战本能（炮击、航母、战列、哨戒、平台、攻坚、蜂群、支援、压制）、舰船组件·预知接口（炮击、航母、战列、哨戒、平台、攻坚、蜂群）。"
     },
     {
       "id": "stinger_build_speed",
@@ -21484,7 +21542,7 @@
         "前置：刺蜂。",
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "基准指标：-5% Stinger Build Cost、+25% Juvenile Stinger Build Speed、+25% Mature Stinger Build Speed、+25% Elder Stinger Build Speed、+25% Juvenile Offspring Stinger Build Speed（另有2项）。"
+        "基准指标：-5% Stinger Build Cost、+25% Juvenile Stinger Build Speed、+25% Mature Stinger Build Speed、+25% Elder Stinger Build Speed、+25% Juvenile Offspring Stinger Build Speed、+25% Mature Offspring Stinger Build Speed、+25% Elder Offspring Stinger Build Speed。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
@@ -22228,13 +22286,15 @@
         "前置：捕捉加速器。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·猎物追踪器。",
         "后继：高精矛枪〔weaver_bio_anti_evasion_6〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Prey Tracker"
+      "english": "Prey Tracker",
+      "unlock": "舰船组件·猎物追踪器。"
     },
     {
       "id": "weaver_bio_anti_fire_rate_5",
@@ -22260,13 +22320,15 @@
         "前置：降解射线。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·恶魔压制器。",
         "后继：追迹中止器〔weaver_bio_anti_fire_rate_6〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Fiend Disabler"
+      "english": "Fiend Disabler",
+      "unlock": "舰船组件·恶魔压制器。"
     },
     {
       "id": "weaver_bio_confuser_5",
@@ -22292,13 +22354,15 @@
         "前置：废墟倒钩。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·陷阱飞镖。",
         "后继：浩劫风暴〔weaver_bio_confuser_6〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Snare Darts"
+      "english": "Snare Darts",
+      "unlock": "舰船组件·陷阱飞镖。"
     },
     {
       "id": "weaver_bio_evasion_5",
@@ -22324,13 +22388,15 @@
         "前置：电喷雾器。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·闪避飞镖。",
         "后继：自适应卷须〔weaver_bio_evasion_6〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Evasion Darts"
+      "english": "Evasion Darts",
+      "unlock": "舰船组件·闪避飞镖。"
     },
     {
       "id": "weaver_bio_fire_rate_5",
@@ -22356,13 +22422,15 @@
         "前置：织蛛光环投射器。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·织蛛迅捷射击器。",
         "后继：织蛛造波器〔weaver_bio_fire_rate_6〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Weaver Swift Shooter"
+      "english": "Weaver Swift Shooter",
+      "unlock": "舰船组件·织蛛迅捷射击器。"
     },
     {
       "id": "weaver_bio_healing_5",
@@ -22388,13 +22456,15 @@
         "前置：适应性孢子发射器。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
+        "解锁：舰船组件·智慧适应性孢子发射器。",
         "后继：再生孢子〔weaver_bio_healing_6〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Intelligent Adaptive Spore Launcher"
+      "english": "Intelligent Adaptive Spore Launcher",
+      "unlock": "舰船组件·智慧适应性孢子发射器。"
     },
     {
       "id": "psi_jump_drive_1",
@@ -22598,14 +22668,14 @@
         "前置：灵能跃迁引擎。",
         "基准花费 24,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·灵能相位场发生器。"
+        "解锁：舰船组件·灵能相位场发生器、舰船组件·灵能相移皮肤。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Psi-Phase Field Generator",
-      "unlock": "舰船组件·灵能相位场发生器。"
+      "unlock": "舰船组件·灵能相位场发生器、舰船组件·灵能相移皮肤。"
     },
     {
       "id": "doctrine_fleet_size_5",
@@ -23913,13 +23983,15 @@
         "前置：猎物追踪器。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "应用判定：织蛛生物舰分支中的高级反规避能力。"
+        "应用判定：织蛛生物舰分支中的高级反规避能力。",
+        "解锁：舰船组件·高精矛枪。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Precision Lancer"
+      "english": "Precision Lancer",
+      "unlock": "舰船组件·高精矛枪。"
     },
     {
       "id": "weaver_bio_anti_fire_rate_6",
@@ -23945,13 +24017,15 @@
         "前置：恶魔压制器。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "应用判定：织蛛生物舰分支中的高级频率抑制能力。"
+        "应用判定：织蛛生物舰分支中的高级频率抑制能力。",
+        "解锁：舰船组件·追迹中止器。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Tracker Stopper"
+      "english": "Tracker Stopper",
+      "unlock": "舰船组件·追迹中止器。"
     },
     {
       "id": "weaver_bio_confuser_6",
@@ -23977,13 +24051,15 @@
         "前置：陷阱飞镖。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "应用判定：织蛛生物舰分支中的高级战术干扰能力。"
+        "应用判定：织蛛生物舰分支中的高级战术干扰能力。",
+        "解锁：舰船组件·浩劫风暴。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Havoc Storm"
+      "english": "Havoc Storm",
+      "unlock": "舰船组件·浩劫风暴。"
     },
     {
       "id": "weaver_bio_evasion_6",
@@ -24009,13 +24085,15 @@
         "前置：闪避飞镖。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "应用判定：织蛛生物舰分支中的高级机动辅助能力。"
+        "应用判定：织蛛生物舰分支中的高级机动辅助能力。",
+        "解锁：舰船组件·自适应卷须。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Adaptive Tendrils"
+      "english": "Adaptive Tendrils",
+      "unlock": "舰船组件·自适应卷须。"
     },
     {
       "id": "weaver_bio_fire_rate_6",
@@ -24041,13 +24119,15 @@
         "前置：织蛛迅捷射击器。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "应用判定：织蛛生物舰分支中的高级舰队辅助能力。"
+        "应用判定：织蛛生物舰分支中的高级舰队辅助能力。",
+        "解锁：舰船组件·织蛛造波器。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Weaver Wave Maker"
+      "english": "Weaver Wave Maker",
+      "unlock": "舰船组件·织蛛造波器。"
     },
     {
       "id": "weaver_bio_healing_6",
@@ -24073,13 +24153,15 @@
         "前置：智慧适应性孢子发射器。",
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "应用判定：织蛛生物舰分支中的高级再生能力。"
+        "应用判定：织蛛生物舰分支中的高级再生能力。",
+        "解锁：舰船组件·再生孢子。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Rebirth Spores"
+      "english": "Rebirth Spores",
+      "unlock": "舰船组件·再生孢子。"
     },
     {
       "id": "assault_armies",
@@ -24188,7 +24270,7 @@
         "没有前置节点，另核对阶位门或获取方式。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·质量投射器（小型、中型、大型）、舰船组件·晶片加速器（小型、中型、大型）、星站模块·物质投射炮阵（方舟）（另有3项）。",
+        "解锁：舰船组件·质量投射器（小型、中型、大型）、舰船组件·晶片加速器（小型、中型、大型）、星站模块·物质投射炮阵（恒星基地、航路驿站、星环基地、方舟）。",
         "后继：线圈炮〔mass_drivers_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -24196,7 +24278,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Mass Drivers",
-      "unlock": "舰船组件·质量投射器（小型、中型、大型）、舰船组件·晶片加速器（小型、中型、大型）、星站模块·物质投射炮阵（方舟）（另有3项）。"
+      "unlock": "舰船组件·质量投射器（小型、中型、大型）、舰船组件·晶片加速器（小型、中型、大型）、星站模块·物质投射炮阵（恒星基地、航路驿站、星环基地、方舟）。"
     },
     {
       "id": "mechanized_mining",
@@ -24298,7 +24380,7 @@
         "没有前置节点，另核对阶位门或获取方式。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·纳米复合装甲（中型、大型）、舰船组件·纳米复合甲壳（中型、大型）、舰船组件·纳米复合铁皮（中型、大型）、舰船组件·再生型纳米复合装甲（大型）（另有7项）。",
+        "解锁：舰船组件·纳米复合装甲（小型、中型、大型）、舰船组件·纳米复合甲壳（小型、中型、大型）、舰船组件·纳米复合铁皮（小型、中型、大型）、舰船组件·再生型纳米复合装甲（小型、中型、大型）、星站设施·装甲覆层（方舟）、星站设施·再生装甲覆层（方舟）。",
         "后继：瓷金复合材料〔ship_armor_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -24306,7 +24388,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Nanocomposite Materials",
-      "unlock": "舰船组件·纳米复合装甲（中型、大型）、舰船组件·纳米复合甲壳（中型、大型）、舰船组件·纳米复合铁皮（中型、大型）、舰船组件·再生型纳米复合装甲（大型）（另有7项）。"
+      "unlock": "舰船组件·纳米复合装甲（小型、中型、大型）、舰船组件·纳米复合甲壳（小型、中型、大型）、舰船组件·纳米复合铁皮（小型、中型、大型）、舰船组件·再生型纳米复合装甲（小型、中型、大型）、星站设施·装甲覆层（方舟）、星站设施·再生装甲覆层（方舟）。"
     },
     {
       "id": "starbase_1",
@@ -24433,14 +24515,14 @@
         "前置：星港。",
         "基准花费 1,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：星站模块·太阳能电池板。"
+        "解锁：星站模块·太阳能电池板（航路驿站）。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Orbital Energy Conversion",
-      "unlock": "星站模块·太阳能电池板。"
+      "unlock": "星站模块·太阳能电池板（航路驿站）。"
     },
     {
       "id": "waystation_1",
@@ -24905,7 +24987,7 @@
         "前置：纳米复合材料。",
         "基准花费 1,250。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·瓷金质甲壳（中型、大型）、舰船组件·瓷金质铁皮（中型、大型）、舰船组件·瓷金装甲（中型、大型）、舰船组件·再生型瓷金装甲（大型）（另有5项）。",
+        "解锁：舰船组件·瓷金质甲壳（小型、中型、大型）、舰船组件·瓷金质铁皮（小型、中型、大型）、舰船组件·瓷金装甲（小型、中型、大型）、舰船组件·再生型瓷金装甲（小型、中型、大型）。",
         "基准指标：+5% Army Health。",
         "后继：瓷金基础设施〔planetary_infrastructure_1〕、陶瓷合金〔advanced_metallurgy_1〕、塑钢材料〔ship_armor_3〕。任选关系以后继节点的前置式为准。"
       ],
@@ -24914,7 +24996,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Ceramo-Metal Materials",
-      "unlock": "舰船组件·瓷金质甲壳（中型、大型）、舰船组件·瓷金质铁皮（中型、大型）、舰船组件·瓷金装甲（中型、大型）、舰船组件·再生型瓷金装甲（大型）（另有5项）。"
+      "unlock": "舰船组件·瓷金质甲壳（小型、中型、大型）、舰船组件·瓷金质铁皮（小型、中型、大型）、舰船组件·瓷金装甲（小型、中型、大型）、舰船组件·再生型瓷金装甲（小型、中型、大型）。"
     },
     {
       "id": "planetary_infrastructure_1",
@@ -25043,7 +25125,7 @@
         "前置：护卫舰。",
         "基准花费 1,250。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·先进作战电脑（攻坚）、舰船组件·先进神经芯片（攻坚）、舰船组件·自治神经芯片（攻坚）、舰船组件·自律舰船智能（攻坚）、舰船组件·生体鱼雷、舰船组件·作战电脑（攻坚）、舰船组件·神经芯片（攻坚）、舰船组件·预知接口（攻坚）、舰船组件·太空鱼雷（另有3项）。",
+        "解锁：舰船组件·先进作战电脑（攻坚）、舰船组件·先进神经芯片（攻坚）、舰船组件·自治神经芯片（攻坚）、舰船组件·自律舰船智能（攻坚）、舰船组件·生体鱼雷、舰船组件·作战电脑（攻坚）、舰船组件·神经芯片（攻坚）、舰船组件·预知接口（攻坚）、舰船组件·智慧作战电脑（攻坚）、舰船组件·智慧神经芯片（攻坚）、舰船组件·太空鱼雷、舰型／站型·雷击舰。",
         "后继：质子发射器〔energy_torpedoes_1〕、装甲鱼雷〔torpedoes_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -25051,7 +25133,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Space Torpedoes",
-      "unlock": "舰船组件·先进作战电脑（攻坚）、舰船组件·先进神经芯片（攻坚）、舰船组件·自治神经芯片（攻坚）、舰船组件·自律舰船智能（攻坚）、舰船组件·生体鱼雷、舰船组件·作战电脑（攻坚）、舰船组件·神经芯片（攻坚）、舰船组件·预知接口（攻坚）、舰船组件·太空鱼雷（另有3项）。"
+      "unlock": "舰船组件·先进作战电脑（攻坚）、舰船组件·先进神经芯片（攻坚）、舰船组件·自治神经芯片（攻坚）、舰船组件·自律舰船智能（攻坚）、舰船组件·生体鱼雷、舰船组件·作战电脑（攻坚）、舰船组件·神经芯片（攻坚）、舰船组件·预知接口（攻坚）、舰船组件·智慧作战电脑（攻坚）、舰船组件·智慧神经芯片（攻坚）、舰船组件·太空鱼雷、舰型／站型·雷击舰。"
     },
     {
       "id": "energy_torpedoes_1",
@@ -25459,7 +25541,7 @@
         "没有前置节点，另核对阶位门或获取方式。",
         "基准花费 1,500。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·基础战斗机联队、舰船组件·基础舰载机、舰船组件·强化鞭毛、星站模块·机库（恒星基地、航路驿站、星环基地、方舟）、特质·航母专精（另有1项）。",
+        "解锁：舰船组件·基础战斗机联队、舰船组件·基础舰载机、舰船组件·强化鞭毛、星站模块·机库（恒星基地、航路驿站、星环基地、方舟）、特质·航母专精（二级）。",
         "后继：改良型舰载机〔strike_craft_2〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -25467,7 +25549,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Carrier Operations",
-      "unlock": "舰船组件·基础战斗机联队、舰船组件·基础舰载机、舰船组件·强化鞭毛、星站模块·机库（恒星基地、航路驿站、星环基地、方舟）、特质·航母专精（另有1项）。"
+      "unlock": "舰船组件·基础战斗机联队、舰船组件·基础舰载机、舰船组件·强化鞭毛、星站模块·机库（恒星基地、航路驿站、星环基地、方舟）、特质·航母专精（二级）。"
     },
     {
       "id": "robomodding",
@@ -26405,7 +26487,7 @@
         "前置：亚光速推进器。",
         "基准花费 2,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·离子机动器官、舰船组件·离子推进器。",
+        "解锁：舰船组件·离子机动器官、舰船组件·离子推进器、舰船组件·离子基生物推进器。",
         "后继：等离子推进器〔thrusters_3〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -26413,7 +26495,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Ion Thrusters",
-      "unlock": "舰船组件·离子机动器官、舰船组件·离子推进器。"
+      "unlock": "舰船组件·离子机动器官、舰船组件·离子推进器、舰船组件·离子基生物推进器。"
     },
     {
       "id": "thrusters_bio_integration",
@@ -26440,13 +26522,15 @@
         "工程学 · 推进力学 · 星际 · T2。",
         "前置：可控变异。",
         "基准花费 2,000。",
-        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。"
+        "获取方式：不按常规科技抽取，核对事件、遗物、残骸、危机或路线授予。",
+        "解锁：舰船组件·脉冲生物推进器、舰船组件·离子基生物推进器、舰船组件·物理扭曲生物推进器、舰船组件·等离子生物推进器。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
-      "english": "Thruster Bio-integration"
+      "english": "Thruster Bio-integration",
+      "unlock": "舰船组件·脉冲生物推进器、舰船组件·离子基生物推进器、舰船组件·物理扭曲生物推进器、舰船组件·等离子生物推进器。"
     },
     {
       "id": "autocannons_1",
@@ -26627,7 +26711,7 @@
         "前置：瓷金复合材料。",
         "基准花费 2,500。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·塑钢装甲（中型、大型）、舰船组件·塑钢甲壳（中型、大型）、舰船组件·塑钢铁皮（中型、大型）、舰船组件·再生型塑钢装甲（大型）（另有5项）。",
+        "解锁：舰船组件·塑钢装甲（小型、中型、大型）、舰船组件·塑钢甲壳（小型、中型、大型）、舰船组件·塑钢铁皮（小型、中型、大型）、舰船组件·再生型塑钢装甲（小型、中型、大型）。",
         "基准指标：+5% Army Health。",
         "后继：耐钢材料〔ship_armor_4〕、物质压缩〔repeatable_improved_armor_output〕。任选关系以后继节点的前置式为准。"
       ],
@@ -26636,7 +26720,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Plasteel Materials",
-      "unlock": "舰船组件·塑钢装甲（中型、大型）、舰船组件·塑钢甲壳（中型、大型）、舰船组件·塑钢铁皮（中型、大型）、舰船组件·再生型塑钢装甲（大型）（另有5项）。"
+      "unlock": "舰船组件·塑钢装甲（小型、中型、大型）、舰船组件·塑钢甲壳（小型、中型、大型）、舰船组件·塑钢铁皮（小型、中型、大型）、舰船组件·再生型塑钢装甲（小型、中型、大型）。"
     },
     {
       "id": "starbase_3",
@@ -28117,7 +28201,7 @@
         "前置：离子推进器。",
         "基准花费 4,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·等离子机动器官、舰船组件·等离子推进器。",
+        "解锁：舰船组件·等离子机动器官、舰船组件·等离子推进器、舰船组件·等离子生物推进器。",
         "后继：先进加力燃烧室〔afterburners_2〕、脉冲推进器〔thrusters_4〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -28125,7 +28209,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Plasma Thrusters",
-      "unlock": "舰船组件·等离子机动器官、舰船组件·等离子推进器。"
+      "unlock": "舰船组件·等离子机动器官、舰船组件·等离子推进器、舰船组件·等离子生物推进器。"
     },
     {
       "id": "asteroidal_carapace",
@@ -28405,7 +28489,7 @@
         "前置：塑钢材料。",
         "基准花费 5,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·耐钢甲壳（中型、大型）、舰船组件·耐钢装甲（中型、大型）、舰船组件·耐钢铁皮（中型、大型）、舰船组件·再生型耐钢装甲（大型）（另有5项）。",
+        "解锁：舰船组件·耐钢甲壳（小型、中型、大型）、舰船组件·耐钢装甲（小型、中型、大型）、舰船组件·耐钢铁皮（小型、中型、大型）、舰船组件·再生型耐钢装甲（小型、中型、大型）。",
         "基准指标：+5% Army Health。",
         "后继：耐钢基础设施〔planetary_infrastructure_2〕、耐钢合金〔advanced_metallurgy_2〕、零素材料〔ship_armor_5〕。任选关系以后继节点的前置式为准。"
       ],
@@ -28414,7 +28498,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Durasteel Materials",
-      "unlock": "舰船组件·耐钢甲壳（中型、大型）、舰船组件·耐钢装甲（中型、大型）、舰船组件·耐钢铁皮（中型、大型）、舰船组件·再生型耐钢装甲（大型）（另有5项）。"
+      "unlock": "舰船组件·耐钢甲壳（小型、中型、大型）、舰船组件·耐钢装甲（小型、中型、大型）、舰船组件·耐钢铁皮（小型、中型、大型）、舰船组件·再生型耐钢装甲（小型、中型、大型）。"
     },
     {
       "id": "planetary_infrastructure_2",
@@ -29427,7 +29511,7 @@
         "前置：等离子推进器。",
         "基准花费 8,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·脉冲机动器官、舰船组件·脉冲推进器。",
+        "解锁：舰船组件·脉冲机动器官、舰船组件·脉冲推进器、舰船组件·脉冲生物推进器。",
         "后继：暗物质推进〔dark_matter_propulsion〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
@@ -29435,7 +29519,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Impulse Thrusters",
-      "unlock": "舰船组件·脉冲机动器官、舰船组件·脉冲推进器。"
+      "unlock": "舰船组件·脉冲机动器官、舰船组件·脉冲推进器、舰船组件·脉冲生物推进器。"
     },
     {
       "id": "arkship_tier_3",
@@ -29967,7 +30051,7 @@
         "前置：耐钢材料。",
         "基准花费 10,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：舰船组件·零素装甲（中型、大型）、舰船组件·零素甲壳（中型、大型）、舰船组件·零素铁皮（中型、大型）、舰船组件·再生型零素装甲（大型）（另有5项）。",
+        "解锁：舰船组件·零素装甲（小型、中型、大型）、舰船组件·零素甲壳（小型、中型、大型）、舰船组件·零素铁皮（小型、中型、大型）、舰船组件·再生型零素装甲（小型、中型、大型）。",
         "基准指标：+5% Army Health。",
         "后继：千兆零素锻造厂〔neutronium_gigaforge〕。任选关系以后继节点的前置式为准。"
       ],
@@ -29976,7 +30060,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Neutronium Materials",
-      "unlock": "舰船组件·零素装甲（中型、大型）、舰船组件·零素甲壳（中型、大型）、舰船组件·零素铁皮（中型、大型）、舰船组件·再生型零素装甲（大型）（另有5项）。"
+      "unlock": "舰船组件·零素装甲（小型、中型、大型）、舰船组件·零素甲壳（小型、中型、大型）、舰船组件·零素铁皮（小型、中型、大型）、舰船组件·再生型零素装甲（小型、中型、大型）。"
     },
     {
       "id": "starbase_5",
@@ -30481,7 +30565,7 @@
         "任选其一：（战列舰 或 先进刺蜂发育）。",
         "基准花费 16,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：飞升天赋·巨像计划、舰船组件·离子炮、舰船组件·毁灭光束、舰型／站型·离子炮、舰型／站型·泰坦、星站设施·量子去稳器（方舟）、星站设施·护盾抑制器（方舟）、星站设施·亚空间陷阱（方舟）、舰船组件·振奋人心、舰船组件·制导阵列、舰船组件·纳米机器云。",
+        "解锁：飞升天赋·巨像计划、舰船组件·离子炮、舰船组件·毁灭光束、舰型／站型·离子炮、舰型／站型·泰坦、星站设施·量子去稳器（方舟）、星站设施·护盾抑制器（方舟）、星站设施·亚空间陷阱（方舟）、星站设施·主力舰组装厂。",
         "基准指标：+80 Fleet Command Limit。",
         "后继：改进泰坦船体〔titan_hull_1〕、巨像〔colossus〕。任选关系以后继节点的前置式为准。"
       ],
@@ -30490,7 +30574,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Titans",
-      "unlock": "飞升天赋·巨像计划、舰船组件·离子炮、舰船组件·毁灭光束、舰型／站型·离子炮、舰型／站型·泰坦、星站设施·量子去稳器（方舟）、星站设施·护盾抑制器（方舟）、星站设施·亚空间陷阱（方舟）、舰船组件·振奋人心、舰船组件·制导阵列、舰船组件·纳米机器云。"
+      "unlock": "飞升天赋·巨像计划、舰船组件·离子炮、舰船组件·毁灭光束、舰型／站型·离子炮、舰型／站型·泰坦、星站设施·量子去稳器（方舟）、星站设施·护盾抑制器（方舟）、星站设施·亚空间陷阱（方舟）、星站设施·主力舰组装厂。"
     },
     {
       "id": "nanite_repair_system",
@@ -30841,7 +30925,7 @@
         "基准花费 24,000。",
         "获取方式：研究，立项后每轮累计进度",
         "应用判定：巨构修复与高阶巨构研究的基础。两个任选组都必须满足，不能用同一组代替另一组。",
-        "解锁：飞升天赋·银河奇迹、飞升天赋·建造大师、决议·清除闯入者、决议·修复破碎环世界、法令·诏令：建筑复兴（游牧）、法令·活体金属巨构工程、巨构·环世界（已完成的区段）（另有11项）。",
+        "解锁：飞升天赋·银河奇迹、飞升天赋·建造大师、决议·清除闯入者、决议·修复破碎环世界、法令·诏令：建筑复兴（游牧）、法令·活体金属巨构工程、巨构·环世界（已完成的区段）、巨构·戴森球、巨构·星际集会、巨构·物质解压器、巨构·巨型艺术设施、巨构·巨型船坞、巨构·量子弹弓、巨构·恒星炮（三级、修复后）、巨构·科学枢纽、巨构·哨兵阵列、巨构·战略指挥中心。",
         "基准指标：+20,000 Resource Storage Capacity、+2 Arc Furnace Capacity、+2 Dyson Swarm Capacity、+3 Station Capacity。",
         "后继：戴森球〔dyson_sphere〕、星门建造〔gateway_construction〕、物质解压器〔matter_decompressor〕、科学枢纽〔science_nexus〕、哨兵阵列〔sentry_array〕、星际集会〔interstellar_assembly〕、巨型艺术设施〔mega_art〕、巨型船坞〔mega_shipyard〕、战略指挥中心〔strategic_coordination〕、环形区段〔ring_world〕、巨构工地数据库〔ME-36〕、赤道船坞〔equatorial_shipyard〕、超级巨构工程资质〔gigastructural_constructs〕、天枢圣盾〔system_aegis〕、世界树之兰〔yggdrasil_orchid〕。任选关系以后继节点的前置式为准。"
       ],
@@ -30850,7 +30934,7 @@
       "mode": "research",
       "origin": "stellaris",
       "english": "Mega-Engineering",
-      "unlock": "飞升天赋·银河奇迹、飞升天赋·建造大师、决议·清除闯入者、决议·修复破碎环世界、法令·诏令：建筑复兴（游牧）、法令·活体金属巨构工程、巨构·环世界（已完成的区段）（另有11项）。",
+      "unlock": "飞升天赋·银河奇迹、飞升天赋·建造大师、决议·清除闯入者、决议·修复破碎环世界、法令·诏令：建筑复兴（游牧）、法令·活体金属巨构工程、巨构·环世界（已完成的区段）、巨构·戴森球、巨构·星际集会、巨构·物质解压器、巨构·巨型艺术设施、巨构·巨型船坞、巨构·量子弹弓、巨构·恒星炮（三级、修复后）、巨构·科学枢纽、巨构·哨兵阵列、巨构·战略指挥中心。",
       "aliases": [
         "巨型工程",
         "巨构工程",
@@ -31854,14 +31938,14 @@
         "基准花费 70,000。",
         "获取方式：研究，立项后每轮累计进度",
         "应用判定：核对先行者技术、事件或特定路线等获取入口及资源供应。",
-        "解锁：舰船组件·暗物质机动器官、舰船组件·暗物质推进器。"
+        "解锁：舰船组件·暗物质机动器官、舰船组件·暗物质推进器、舰船组件·物理扭曲生物推进器。"
       ],
       "derivedFrom": null,
       "era": "interstellar",
       "mode": "research",
       "origin": "stellaris",
       "english": "Dark Matter Propulsion",
-      "unlock": "舰船组件·暗物质机动器官、舰船组件·暗物质推进器。"
+      "unlock": "舰船组件·暗物质机动器官、舰船组件·暗物质推进器、舰船组件·物理扭曲生物推进器。"
     },
     {
       "id": "fe_affluence_1",
