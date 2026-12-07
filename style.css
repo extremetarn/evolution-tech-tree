@@ -1,4 +1,6 @@
-#stt-open-composer {
+/* ---------- 进化科研台 · 入口 ---------- */
+/* 输入框旁的 ✧ 与扩展菜单里的那一项。id 与群星科研台错开：两个扩展装在同一个酒馆里时，谁的入口都不少。 */
+#jh-open-composer {
     flex: none;
     align-self: center;
     width: 34px;
@@ -12,12 +14,12 @@
     cursor: pointer;
 }
 
-#stt-open-composer:hover,
-#stt-open-composer:focus-visible {
+#jh-open-composer:hover,
+#jh-open-composer:focus-visible {
     border-color: currentColor;
 }
 
-#stt-open-menu {
+#jh-open-menu {
     width: 100%;
     text-align: left;
     cursor: pointer;
@@ -1703,19 +1705,30 @@
 
 /* ---------- 进化科研台 · 时代盘（属于《进化长征》的会话） ---------- */
 
-.jh-dialog .jh-shell {
+.jh-dialog[open] {
+    /* 标题、提示、时代盘或种子图。提示藏起来时不占格。 */
     display: grid;
-    /* 标题、提示、概况、在研与出路、时代盘、新芽托盘。提示藏起来时不占格，各行认格不认顺序。 */
-    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
-    height: 100%;
+    grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .jh-dialog .jh-header { grid-row: 1; }
 .jh-dialog .jh-alert { grid-row: 2; }
-.jh-dialog .jh-facts { grid-row: 3; }
-.jh-dialog .jh-status { grid-row: 4; }
-.jh-dialog .jh-main { grid-row: 5; }
-.jh-dialog .jh-tray { grid-row: 6; }
+.jh-dialog .jh-shell,
+.jh-dialog .jh-seed {
+    grid-row: 3;
+    min-height: 0;
+}
+
+.jh-dialog .jh-shell {
+    display: grid;
+    /* 概况、在研与出路、时代盘、新芽托盘。各行认格不认顺序。 */
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.jh-dialog .jh-facts { grid-row: 1; }
+.jh-dialog .jh-status { grid-row: 2; }
+.jh-dialog .jh-main { grid-row: 3; }
+.jh-dialog .jh-tray { grid-row: 4; }
 
 .jh-header {
     display: flex;
@@ -1734,11 +1747,162 @@
     letter-spacing: 0.07em;
 }
 
+/* 开关：标题栏里的一枚拨钮。勾选框本身藏在拨钮底下，键盘与读屏软件照常够得着。 */
+.jh-power {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-inline-end: 4px;
+    color: var(--stt-muted);
+    font-size: 13px;
+    user-select: none;
+    cursor: pointer;
+}
+
+.jh-power-input {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.jh-dialog .jh-power-input:focus-visible {
+    outline: none;
+}
+
+.jh-power-track {
+    position: relative;
+    inline-size: 34px;
+    block-size: 19px;
+    border: 1px solid var(--stt-line);
+    border-radius: 999px;
+    background: #0a1626;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.jh-power-track::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    inline-size: 13px;
+    block-size: 13px;
+    border-radius: 50%;
+    background: #7f93ad;
+    transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.jh-power-input:checked + .jh-power-track {
+    border-color: #4f9c8c;
+    background: #13453f;
+}
+
+.jh-power-input:checked + .jh-power-track::after {
+    transform: translateX(15px);
+    background: var(--stt-green);
+}
+
+.jh-power-input:focus-visible + .jh-power-track {
+    outline: 2px solid var(--stt-accent);
+    outline-offset: 2px;
+}
+
 .jh-alert {
     padding: 8px 21px;
     border-bottom: 1px solid var(--stt-line);
     background: #1b2c44;
     color: #dbe9f8;
+}
+
+/* 种子：还没开局时的整幅画面。一颗种子悬在深水里，光晕缓缓地呼吸，几粒微尘往上飘。 */
+.jh-seed {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 56%, #14343a 0%, #0e2531 42%, #0b1421 78%);
+}
+
+/* 种子的大小：桌面上顶到 540，手机上按宽度铺开一些——细长的屏上只看短边会显得太小 */
+.jh-seed-art {
+    inline-size: min(540px, 84vw, max(62vmin, 52vh));
+    block-size: auto;
+    aspect-ratio: 1;
+}
+
+.jh-seed-seam,
+.jh-seed-vein {
+    fill: none;
+    stroke-linecap: round;
+}
+
+.jh-seed-seam {
+    stroke: #8a7442;
+    stroke-width: 2.4;
+}
+
+.jh-seed-vein {
+    stroke: #9c8550;
+    stroke-width: 1.6;
+    opacity: 0.7;
+}
+
+.jh-seed-aura,
+.jh-seed-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.jh-seed-aura {
+    animation: jh-seed-breathe 6.5s ease-in-out infinite;
+}
+
+.jh-seed-float {
+    animation: jh-seed-float 6.5s ease-in-out infinite;
+}
+
+.jh-seed-ring {
+    animation: jh-seed-ripple 8s linear infinite;
+}
+
+.jh-seed-mote {
+    animation: jh-seed-drift var(--drift, 9s) linear infinite;
+    animation-delay: var(--delay, 0s);
+}
+
+@keyframes jh-seed-breathe {
+    0%, 100% { opacity: 0.72; transform: scale(0.96); }
+    50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes jh-seed-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-7px); }
+}
+
+@keyframes jh-seed-ripple {
+    0% { opacity: 0; transform: scale(0.78); }
+    18% { opacity: 0.3; }
+    100% { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes jh-seed-drift {
+    0% { opacity: 0; transform: translate(0, 0); }
+    15% { opacity: 0.8; }
+    85% { opacity: 0.5; }
+    100% { opacity: 0; transform: translate(8px, -70px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jh-seed-art * {
+        animation: none;
+    }
+
+    .jh-seed-mote,
+    .jh-seed-ring {
+        display: none;
+    }
 }
 
 .jh-facts {
@@ -2233,11 +2397,44 @@
     overflow-wrap: anywhere;
 }
 
-.jh-wait {
-    padding: 48px 28px;
-    color: var(--stt-muted);
-    font-size: 15px;
-    text-align: center;
+/* ---------- 进化科研台 · 扩展设置里的那一栏 ---------- */
+
+.jh-settings-state {
+    margin-inline-start: auto;
+    color: var(--SmartThemeBodyColor);
+    font-size: calc(var(--mainFontSize) * 0.9);
+    opacity: 0.7;
+}
+
+.jh-settings-body {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    padding: 8px 4px;
+}
+
+.jh-settings-note {
+    max-inline-size: 46ch;
+    color: var(--SmartThemeBodyColor);
+    font-size: calc(var(--mainFontSize) * 0.9);
+    opacity: 0.8;
+}
+
+/* 酒馆的 .menu_button 宽度按最小内容算：中文没有词间空格，最小内容只剩一个字，七个字会竖着排。这里要它横着写完。 */
+#jh-open-settings {
+    width: auto;
+    white-space: nowrap;
+}
+
+/* 关着的时候「打开」按不下去 */
+#jh-open-settings:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* 关掉之后，扩展菜单与输入框旁的两处入口收起；扩展设置里的那一栏留着，那是重新打开的地方。 */
+.jh-off {
+    display: none !important;
 }
 
 @media (max-width: 760px) {

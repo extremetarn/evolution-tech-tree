@@ -2,6 +2,7 @@
 //
 // 属于《进化长征》的会话里，面板是这一盘：上面是这一局的概况与在研，中间是当前时代的科技图，
 // 右边是选中节点的档案，下面是新芽托盘与结算记录。每次都从最新快照整体重算，盘上不存任何进度。
+// 打开的不是这张卡，或者故事还没从创建向导里落笔，面板上只有一颗种子。
 //
 //   点亮   读最新快照 → 规则引擎算出各节点的状态 → 重画
 //   立项   经 MVU 写进快照，再把指令填进输入框，由玩家随下一句发出
@@ -14,12 +15,12 @@ import { STATUS_NAMES, eraBoard } from './era.mjs';
 import { createEraGraph } from './era-graph.mjs';
 import { cardBuild } from './catalog.mjs';
 import { appendDirective } from './mvu-link.mjs';
-import { effectText } from './resident.mjs';
+import { changeText, effectText } from './resident.mjs';
 
 const TAG = '进化科研台';
 const LOG_LINES = 14;
 
-export function createEraBoard({ link, getContext, element, button, loadData }) {
+export function createEraBoard({ link, getContext, element, button, loadData, power, toast }) {
     let dialog;
     let graph;
     let index;
@@ -79,7 +80,9 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
         const meters = element('span', '', 'jh-meters');
         meters.append(element('i', '每轮产出', 'jh-chip-label'));
         for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, String(value)));
-        for (const [name, value] of Object.entries(civ.修正)) meters.append(chip(name, (value >= 0 ? '+' : '') + value + '%', 'jh-chip-mod'));
+        // 修正有两样：按点加的（军力、稳定、谍报……）与按百分比加的。带不带百分号，写法与常驻条目里是同一份。
+        if (Object.keys(civ.修正).length) meters.append(element('i', '修正', 'jh-chip-label'));
+        for (const [name, value] of Object.entries(civ.修正)) meters.append(chip(name, changeText(index, name, value), 'jh-chip-mod'));
         elements.facts.append(meters);
 
         elements.research.replaceChildren();
@@ -254,8 +257,7 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
     // ---------- 整盘 ----------
 
     // 按一份快照重算并重画。保住详情面板里的键盘焦点。
-    function paint(snapshot) {
-        model = { ...snapshot, ...eraBoard(index, details, snapshot.data.stat_data) };
+    function paint() {
         if (!model.era) throw new Error(`读不出当前的时代（$时代 是「${model.tree.科研.$时代}」）。`);
         if (!model.nodes.some(item => item.id === selected)) selected = '';
         const focused = elements.inspector.contains(document.activeElement) ? document.activeElement.dataset.focusKey : '';
@@ -268,19 +270,29 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
         if (focused) elements.inspector.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
 
+    // 只画一颗种子：打开的不是这张卡，或者故事还没从创建向导里落笔。
+    function showSeed(quiet = true) {
+        elements.shell.hidden = true;
+        elements.seed.hidden = false;
+        if (quiet) elements.alert.hidden = true;
+    }
+
     function refresh() {
         if (!dialog?.open) return;
         clearTimeout(noteTimer);
         const snapshot = link.read();
-        if (!snapshot) {
-            elements.shell.hidden = true;
-            elements.wait.hidden = false;
-            return;
+        const story = snapshot && index ? eraBoard(index, details, snapshot.data.stat_data) : null;
+        if (!story?.era) {
+            // 时代写着、却认不得：是卡与插件的数据对不上，不是还没开局。
+            const named = story && (story.tree.科研.$时代 || story.tree.文明.时代);
+            if (named) notice(`认不出这一局的时代（${named}）：请确认卡与插件是配套的版本。`, 0, true);
+            return showSeed(!named);
         }
+        elements.seed.hidden = true;
         elements.shell.hidden = false;
-        elements.wait.hidden = true;
+        model = { ...snapshot, ...story };
         try {
-            paint(snapshot);
+            paint();
         } catch (error) {
             console.error(TAG, error);
             notice('算不出盘面：' + error.message, 0);
@@ -336,13 +348,64 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
         const box = element('dialog', '', 'stt-dialog jh-dialog');
         box.setAttribute('aria-labelledby', 'jh-title');
         box.innerHTML = `
-            <div class="jh-shell">
-                <header class="jh-header">
-                    <h1 id="jh-title">进化科研台</h1>
-                    <button type="button" class="jh-refresh">刷新</button>
-                    <button type="button" class="jh-close stt-icon" aria-label="关闭科研台">×</button>
-                </header>
-                <div class="jh-alert" role="status" hidden></div>
+            <header class="jh-header">
+                <h1 id="jh-title">进化科研台</h1>
+                <label class="jh-power" title="关掉之后入口收起，不再往会话里写入常驻条目。要再打开，到酒馆扩展设置里的「进化科研台」">
+                    <input type="checkbox" class="jh-power-input">
+                    <i class="jh-power-track" aria-hidden="true"></i>
+                    <span>启用</span>
+                </label>
+                <button type="button" class="jh-refresh">刷新</button>
+                <button type="button" class="jh-close stt-icon" aria-label="关闭科研台">×</button>
+            </header>
+            <div class="jh-alert" role="status" hidden></div>
+            <section class="jh-seed" aria-label="一颗种子：故事还没有开始">
+                <svg class="jh-seed-art" viewBox="0 0 480 480" aria-hidden="true" focusable="false">
+                    <defs>
+                        <radialGradient id="jh-seed-halo">
+                            <stop offset="0" stop-color="#f6eccb" stop-opacity=".5"/>
+                            <stop offset=".4" stop-color="#9fe6cf" stop-opacity=".16"/>
+                            <stop offset="1" stop-color="#9fe6cf" stop-opacity="0"/>
+                        </radialGradient>
+                        <linearGradient id="jh-seed-body" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0" stop-color="#fbf5df"/>
+                            <stop offset=".55" stop-color="#e6d5a2"/>
+                            <stop offset="1" stop-color="#b39a62"/>
+                        </linearGradient>
+                        <radialGradient id="jh-seed-sheen" cx="50%" cy="50%" r="50%">
+                            <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
+                            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+                        </radialGradient>
+                        <filter id="jh-seed-soft" x="-40%" y="-40%" width="180%" height="180%">
+                            <feGaussianBlur stdDeviation="9"/>
+                        </filter>
+                    </defs>
+                    <circle class="jh-seed-aura" cx="240" cy="252" r="214" fill="url(#jh-seed-halo)"/>
+                    <g class="jh-seed-rings" fill="none" stroke="#9fe6cf" stroke-width="1">
+                        <circle class="jh-seed-ring" cx="240" cy="252" r="112"/>
+                        <circle class="jh-seed-ring" cx="240" cy="252" r="112" style="animation-delay:-4s"/>
+                    </g>
+                    <g class="jh-seed-float">
+                        <path d="M240 172 C 284 206, 300 250, 294 292 C 289 326, 268 346, 240 346 C 212 346, 191 326, 186 292 C 180 250, 196 206, 240 172 Z"
+                              fill="#f2e2ae" opacity=".6" filter="url(#jh-seed-soft)"
+                              transform="translate(240 259) scale(1.14) translate(-240 -259)"/>
+                        <path d="M240 172 C 284 206, 300 250, 294 292 C 289 326, 268 346, 240 346 C 212 346, 191 326, 186 292 C 180 250, 196 206, 240 172 Z"
+                              fill="url(#jh-seed-body)"/>
+                        <path class="jh-seed-seam" d="M240 184 C 236 234 234 290 240 336"/>
+                        <path class="jh-seed-vein" d="M240 262 C 226 272 216 290 212 310 M240 292 C 252 300 260 314 262 330"/>
+                        <ellipse cx="219" cy="224" rx="25" ry="45" transform="rotate(-16 219 224)" fill="url(#jh-seed-sheen)"/>
+                    </g>
+                    <g class="jh-seed-motes" fill="#efe3bd">
+                        <circle class="jh-seed-mote" cx="136" cy="322" r="2"/>
+                        <circle class="jh-seed-mote" cx="176" cy="356" r="1.5" style="--drift:11s;--delay:-3s"/>
+                        <circle class="jh-seed-mote" cx="310" cy="338" r="2" style="--drift:8.5s;--delay:-5s"/>
+                        <circle class="jh-seed-mote" cx="344" cy="286" r="1.5" style="--drift:12s;--delay:-7s"/>
+                        <circle class="jh-seed-mote" cx="256" cy="372" r="1.6" style="--drift:10s;--delay:-1.5s"/>
+                        <circle class="jh-seed-mote" cx="112" cy="262" r="1.4" style="--drift:13s;--delay:-9s"/>
+                    </g>
+                </svg>
+            </section>
+            <div class="jh-shell" hidden>
                 <div class="jh-facts"></div>
                 <div class="jh-status">
                     <section class="jh-research-box" aria-label="在研"><h3>在研</h3><div class="jh-research"></div></section>
@@ -389,12 +452,11 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
                         <details class="jh-logbox"><summary>结算记录</summary><ol class="jh-log"></ol></details>
                     </section>
                 </footer>
-            </div>
-            <p class="jh-wait" hidden>这段会话的最新一条消息上还没有《进化长征》的变量。发过一句话之后再打开。</p>`;
+            </div>`;
         document.body.append(box);
         const find = selector => box.querySelector(selector);
         elements = {
-            shell: find('.jh-shell'), alert: find('.jh-alert'), wait: find('.jh-wait'),
+            shell: find('.jh-shell'), seed: find('.jh-seed'), alert: find('.jh-alert'), power: find('.jh-power-input'),
             facts: find('.jh-facts'), research: find('.jh-research'), exits: find('.jh-exits'),
             boardName: find('.jh-board-name'), inspector: find('.jh-inspector'), inspectorTitle: find('.jh-inspector-title'),
             detail: find('.jh-detail'), actions: find('.jh-actions'), sprouts: find('.jh-sprouts'), grown: find('.jh-grown'),
@@ -403,6 +465,22 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
         graph = createEraGraph(find('.jh-graph'), select);
         find('.jh-close').addEventListener('click', () => box.close());
         find('.jh-refresh').addEventListener('click', refresh);
+        elements.power.addEventListener('change', async event => {
+            const input = event.currentTarget;
+            try {
+                await power.set(input.checked);
+            } catch (error) {
+                console.error(TAG, error);
+                input.checked = power.enabled();
+                notice('开关没有存下来：' + error.message, 9000, true);
+                return;
+            }
+            // 关掉之后这块面板就没有可看的了。
+            if (!power.enabled()) {
+                box.close();
+                toast?.('进化科研台已关闭。要再打开，到酒馆扩展设置里的「进化科研台」。');
+            }
+        });
         find('.jh-hide-detail').addEventListener('click', () => {
             elements.inspector.dataset.open = 'false';
             find('.jh-close').focus({ preventScroll: true });
@@ -417,13 +495,17 @@ export function createEraBoard({ link, getContext, element, button, loadData }) 
     }
 
     async function open(event) {
+        if (!power.enabled()) return;
         openingButton = event?.currentTarget;
         dialog ??= build();
+        elements.power.checked = power.enabled();
         if (!dialog.open) {
             dialog.returnValue = '';
             dialog.showModal();
             dialog.querySelector('.jh-close').focus({ preventScroll: true });
         }
+        // 打开的不是这张卡：没有快照可读，也不必等 MVU，画一颗种子就好。
+        if (!link.linked() && cardBuild(getContext()) === '') return showSeed();
         notice('正在读取这一局…', 0);
         try {
             await link.mvu();

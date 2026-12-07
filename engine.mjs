@@ -8,6 +8,8 @@
 // - 以 $ 开头的键由脚本维护、对叙事隐藏。叙事只写 科研.申报 下的四个列表，以及卡内白名单里的叙事字段。
 // - 这里的函数都是纯函数：传入变量树，返回新的对象，不改动传入的数据。
 // - 结算只看“当前的变量树＋这一回的申报与指令”，不另记历史：同一条消息重放、重生成、切换 swipe，结果都一样。
+// - 开局也是一条指令：创建向导落笔时把玩家的一份数据写进第一句话，结算时照它落笔。开局基线、捏种族的校验
+//   与落笔都在这里算，向导落笔前的预览走的是同一段。
 
 export const VERSION = '0.1.0';
 
@@ -29,6 +31,8 @@ const THOUGHT_LANES = ['CIVIC', 'DANCE', 'CUSTOM'];
 const SEED_ACTS = ['germination', 'prehistory'];
 // 新芽的效果取哪一栏词条：部件取六项能力，其余看所在的幕。
 const SPROUT_SCOPE = { germination: 'civil', prehistory: 'civil', civilization: 'civil', wasteland: 'civil', stars: 'stars', ascension: 'stars' };
+// 星海那边的三项产出。
+const STAR_METERS = ['物理研究', '社会研究', '工程研究'];
 // 每轮产出的名称与效果词条对不上的几项。
 const RESOURCE_TERMS = { 科研产出: '科研', 物理研究: '研究', 社会研究: '研究', 工程研究: '研究' };
 // 文明层里夹在某个范围里的量。
@@ -61,6 +65,9 @@ const list = value => {
 };
 
 const strings = value => list(value).filter(item => typeof item === 'string');
+
+// 一个时代用哪一栏词条：看所在的幕；三项研究都在的废土在星海那边，也按星海算。
+const scopeOf = era => (STAR_METERS.some(name => name in plain(era?.baseline)) ? 'stars' : SPROUT_SCOPE[era?.act] ?? 'civil');
 
 // 对象容器。
 const plain = value => {
@@ -526,7 +533,7 @@ function acceptSprout(index, st, raw, era) {
     const seedEra = SEED_ACTS.includes(era.act);
     if (!parentFits(parent.node, parent.grown, type, seedEra)) return bad(`${TYPE_NAMES[type]}挂不到「${parent.name}」下面。`);
     if (!seedEra && !parent.grown && !parent.node.seed) return bad('文明时代的新芽要挂在种子或更早的新枝下面。');
-    const effects = sproutEffects(index, type === 'part' ? 'part' : SPROUT_SCOPE[era.act], raw?.效果);
+    const effects = sproutEffects(index, type === 'part' ? 'part' : scopeOf(era), raw?.效果);
     if (!effects) return bad('效果要从效果词表里选一到两项，属于所在的阶段，幅度取词表给出的两档。');
     const keptInEra = Object.values(st.科研.$新枝).filter(item => item.时代 === era.id).length + Object.keys(st.科研.新芽).length;
     if (keptInEra >= num(index.limits.per_era, 12)) return bad(`这个时代在册的新枝已到上限（${num(index.limits.per_era, 12)} 件）。`);
@@ -581,11 +588,25 @@ function schedule(index, st, era, note, fresh) {
 function derive(index, st, era) {
     const mastered = masteredIds(st);
     const bonus = {};
+    // 百分比的词条并进修正；恰好抵成零的不列。
+    const add = (term, value) => {
+        if (!value) return;
+        bonus[term] = (bonus[term] ?? 0) + value;
+    };
     for (const id of mastered) {
         const effects = st.科研.$新枝[id]?.效果 ?? index.byId.get(id)?.effects;
         for (const [term, value] of Object.entries(effects ?? {})) {
-            if (index.terms.get(term)?.kind === '百分比') bonus[term] = (bonus[term] ?? 0) + num(value);
+            if (index.terms.get(term)?.kind === '百分比') add(term, num(value));
         }
+    }
+    if (era && !SEED_ACTS.includes(era.act)) {
+        // 定种之后，种族的能力折算成文明层的长处；起始侧重的倾斜也一直在。
+        const scope = scopeOf(era);
+        for (const [ability, rate, terms] of TRAIT_TERMS) {
+            if (terms[scope]) add(terms[scope], num(st.种族.特性?.[ability]) * rate);
+        }
+        const focus = FOCUS_EFFECTS[st.文明.起始侧重];
+        for (const [term, value] of Object.entries(focus?.bonus ?? {})) add(FOCUS_TERMS[term]?.[scope] ?? term, value);
     }
     st.文明.修正 = bonus;
     const meters = new Set(Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter));
@@ -608,6 +629,7 @@ function clamp(st) {
 
 // 结算一次。round 为真表示这是一条叙事消息：在研的项目各推进一轮，上轮成果重新计，轮次加一；
 // 否则只是玩家的操作或一次重读：只受理指令、操作与申报，不推进。
+// 玩家的话里带着开局指令、而这一局还没开局时，先照指令落笔，再往下结算；opening 是落笔时写好的扮演者。
 export function settle(index, input, pass = {}) {
     const st = normalize(input);
     const log = [];
@@ -616,13 +638,34 @@ export function settle(index, input, pass = {}) {
         return text;
     };
     const round = pass.round === true;
-    const era = eraOf(index, st);
-    if (!st.科研.$令牌) st.科研.$令牌 = newToken();
-    if (!era) {
-        note(`读不出当前的时代（$时代 是「${st.科研.$时代}」），这一次没有结算科研。`, 'reject');
-        st.科研.$日志 = log.map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
-        return { state: st, log };
+    let era = eraOf(index, st);
+    let actor = null;
+    const command = parseOpening(pass.directives ?? '');
+    if (era) {
+        if (command !== undefined) note('已经开过局，这一条开局指令不受理。', 'info');
+    } else if (command === null) {
+        note('开局指令读不出来：不是一份写得完整的 JSON。', 'reject');
+    } else if (command) {
+        const made = opening(index, input, command);
+        if (made.errors.length) {
+            for (const why of made.errors) note(`开局未受理：${why}`, 'reject');
+        } else {
+            Object.assign(st, made.state);
+            era = eraOf(index, st);
+            actor = made.actor;
+            note(`开局：${era.name}，${made.facts.mode}。`, 'info');
+        }
     }
+    if (!era) {
+        // 时代写着却认不得，是数据对不上；一笔写不出开局指令，是向导里还有没填对的地方。都记下来。
+        // 除此之外就是还没开局：变量树是空白的种子，原样交回。
+        if (st.科研.$时代 || st.文明.时代) {
+            note(`读不出当前的时代（${st.科研.$时代 || st.文明.时代}），这一次没有结算科研。`, 'reject');
+        }
+        if (log.length) st.科研.$日志 = log.map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
+        return { state: st, log, opening: null };
+    }
+    if (!st.科研.$令牌) st.科研.$令牌 = newToken();
     derive(index, st, era);
     if (round) st.科研.上轮 = { 完成: [], 事件: [] };
 
@@ -667,7 +710,536 @@ export function settle(index, input, pass = {}) {
     for (const project of Object.values(st.科研.在研)) delete project.新立;
     if (round) st.科研.$轮 += 1;
     st.科研.$日志 = log.slice(-LOG_LINES).map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
-    return { state: st, log };
+    return { state: st, log, opening: actor };
+}
+
+// ---------- 开局 ----------
+
+// 开局的初稿数值，联调时校准。
+export const OPENING = {
+    // 开局指令里带着的那份数据的版本。
+    version: 1,
+    // 部落及之后开局，捏种族用的进化点；起源环境便宜的两条线八折。
+    points: 800,
+    discount: 0.8,
+    // 稳定与开放从这里起算，再按起始侧重与种族的特性加减。
+    stability: 60,
+    openness: 50,
+};
+
+// 开局指令：创建向导落笔时写进玩家第一句话里的一行，单独成行，数据是压成一行的 JSON。
+const OPENING_LINE = /^【科研台·开局】(.*)$/m;
+
+const MODES = ['轮回者', '永生者', '逐代新人', '血脉传人', '文明意志'];
+const STANCES = ['神谕', '先知', '影子', '凡人', '史官'];
+const FOCUSES = ['尚武', '重商', '崇文', '求真', '虔信', '睦邻'];
+const DIETS = ['草食', '肉食', '杂食'];
+const SOCIALS = ['部落联盟', '城邦', '君主帝国', '封建', '神权', '共和', '财阀', '动员国家'];
+const LEADS = ['军事', '经济', '外交', '文化', '科技', '信仰'];
+// 外貌槽在变量树（种族.样貌）里的名字。
+const SLOT_NAMES = { ear: '耳', eye: '眼', horn: '角', tail: '尾', wing: '翼', hand: '手', skin: '肤纹', build: '体格', palette: '色域', voice: '声香' };
+// 哲学挂在哪一件部件下面：挑中的部件里最打眼的那一条线。
+const VISIBLE_LINES = ['ear', 'tail', 'horn', 'wing', 'eye', 'skin', 'web', 'claw', 'leg', 'voice', 'metab', 'mind'];
+// 开局基线里不算掌握的几种身份：机遇靠事件取得，回归项目是歧路里的研究，废土的种子要在废土里研究。
+const UNREACHED = new Set(['opportunity', 'return', 'wasteland_seed']);
+// 各时代开局的人口、疆域与军力。歧路同它分岔自的时代，飞升同星际；生命萌芽两幕还没有这几样。
+const OPENING_SCALE = {
+    tribal: { 人口: 80, 疆域: 1, 军力: 8 },
+    settled: { 人口: 120, 疆域: 1, 军力: 10 },
+    classical: { 人口: 400, 疆域: 6, 军力: 20 },
+    medieval: { 人口: 800, 疆域: 12, 军力: 30 },
+    renaissance: { 人口: 1500, 疆域: 20, 军力: 35 },
+    industrial: { 人口: 4000, 疆域: 30, 军力: 45 },
+    modern: { 人口: 9000, 疆域: 40, 军力: 55 },
+    atomic: { 人口: 15000, 疆域: 50, 军力: 65 },
+    information: { 人口: 25000, 疆域: 60, 军力: 70 },
+    future: { 人口: 40000, 疆域: 70, 军力: 75 },
+    launch: { 人口: 100000, 疆域: 1, 军力: 80 },
+    interstellar: { 人口: 100000, 疆域: 3, 军力: 80 },
+};
+// 废土开局：人口、疆域与军力是崩溃前的几折，稳定与开放见底。
+const WASTELAND_SCALE = { 人口: 0.2, 疆域: 0.3, 军力: 0.5, 稳定: 30, 开放: 30 };
+// 起始侧重：军力、稳定、开放的一次性加减；时代倾向先给 lead 三分的底子；bonus 落在修正上。
+const FOCUS_EFFECTS = {
+    尚武: { 军力: 10, lead: '军事', bonus: { 生产力: 10 } },
+    重商: { 开放: 10, lead: '经济', bonus: { 金币: 10 } },
+    崇文: { lead: '文化', bonus: { 文化: 10 } },
+    求真: { lead: '科技', bonus: { 科研: 10 } },
+    虔信: { 稳定: 10, lead: '信仰', bonus: { 信仰: 10 } },
+    睦邻: { 开放: 10, 稳定: 5, lead: '外交', bonus: {} },
+};
+// 修正上的词条按所在的幕换名：星海那边的产出与凝聚另有叫法，换不过来的（人口增长、谍报）就不给。
+const FOCUS_TERMS = {
+    科研: { civil: '科研', stars: '研究' }, 生产力: { civil: '生产力', stars: '矿物' }, 金币: { civil: '金币', stars: '能量' },
+    文化: { civil: '文化', stars: '凝聚力' }, 信仰: { civil: '信仰', stars: '凝聚力' },
+};
+// 定种之后，种族的能力折算成文明层的长处：每一点折多少，按所在的幕取词条。
+// 攻击与社交不在这里：开局时一次性折进军力与稳定（TRAIT_POINTS）。
+const TRAIT_TERMS = [
+    ['感知', 5, { civil: '科研', stars: '研究' }],
+    ['速度', 5, { civil: '生产力', stars: '矿物' }],
+    ['生命', 5, { civil: '人口增长' }],
+    ['潜行', 1, { civil: '谍报' }],
+];
+const TRAIT_POINTS = { 攻击: ['军力', 3], 社交: ['稳定', 2] };
+
+const table = (index, name) => index.catalog.tables?.[name] ?? [];
+
+// 主流线上的来路：从原生质一路到这个时代，每一步只走主流的前一个时代。
+function mainline(index, era) {
+    const line = [];
+    for (let current = era; current && !line.includes(current);) {
+        line.unshift(current);
+        current = (current.from ?? []).map(id => index.eras.get(id)).find(item => item?.kind === 'main');
+    }
+    return line;
+}
+
+// 从一堆节点里摘掉几件，连同非它们不可的后代。返回剩下的 ID。
+function withoutBranch(index, ids, roots) {
+    const kept = new Set(ids);
+    const dropped = new Set();
+    for (const id of roots) {
+        if (kept.delete(id)) dropped.add(id);
+    }
+    let again = true;
+    while (again) {
+        again = false;
+        for (const id of [...kept]) {
+            const cut = (index.byId.get(id)?.requires ?? []).some(group => group.length && group.every(member => dropped.has(member)));
+            if (cut) {
+                dropped.add(id);
+                kept.delete(id);
+                again = true;
+            }
+        }
+    }
+    return kept;
+}
+
+// 一个文明走到某个时代的尽头时手上的节点：写下来的、此前各时代的，加上这个时代自己的。
+// 亚人进化路线上的部件不在这里：那是这个种族自己的种子，开局时主干另算、血统线由玩家挑。
+// 歧路停在分岔处：分岔条件里排除的那几件、连同靠它们才有的东西，不算。
+function reachOf(index, era) {
+    const line = mainline(index, era).map(item => item.id);
+    if (!line.includes(era.id)) line.push(era.id);
+    const nodes = index.nodes.filter(node => line.includes(node.era) && !UNREACHED.has(node.role) && !node.part);
+    const fork = index.eras.get((era.from ?? [])[0])?.exits?.find(exit => exit.to === era.id);
+    return withoutBranch(index, nodes.map(node => node.id), fork?.when?.not ?? []);
+}
+
+// 废土崩溃自的那个时代：来路里最靠后的一个。
+function crashEra(index, era) {
+    return (era.from ?? []).map(id => index.eras.get(id)).filter(Boolean).sort((first, second) => num(second.order) - num(first.order))[0];
+}
+
+// 在某个时代落笔时的开局基线。
+//   kept     照常掌握的
+//   relics   遗存：还能用，造不出来（只有废土开局才有）
+//   lost     失传（只有废土开局才有）
+//   line     走过的时代，从原生质到落笔的这个
+// 主流线是此前各个时代的节点；废土按崩溃自的时代给，再照这个废土的规定把崩溃自的那个时代分成三份。
+function openingBase(index, era) {
+    const crash = era.kind === 'wasteland' ? crashEra(index, era) : null;
+    const reached = reachOf(index, crash ?? era);
+    const own = new Set(index.nodes.filter(node => node.era === (crash ?? era).id && !UNREACHED.has(node.role)).map(node => node.id));
+    const relics = new Set((era.relics ?? []).filter(id => reached.has(id)));
+    const lost = new Set([...own].filter(id => !relics.has(id)));
+    const kept = crash ? new Set([...reached].filter(id => !own.has(id) && !relics.has(id))) : withoutBranch(index, [...reached], [...own]);
+    const line = mainline(index, crash ?? era).map(item => item.id);
+    if (crash && !line.includes(crash.id)) line.push(crash.id);
+    if (crash) line.push(era.id);
+    return { kept, relics: crash ? relics : new Set(), lost: crash ? lost : new Set(), line };
+}
+
+// 开局时进化的主干掌握了哪几节：原生质开局一节也没有，觉醒开局是前五节，再往后是全部十节。
+function trunkAt(index, era) {
+    const trunk = index.nodes.filter(node => node.field === 'TRUNK' && (era.act !== 'germination' || (era.id === 'awakening' && (node.tier ?? 0) <= 5)));
+    return new Set(trunk.map(node => node.id));
+}
+
+// 每条血统线的三阶：节点 ID → 血统线的代号。
+function bloodlineOf(index) {
+    return new Map(table(index, 'bloodlines').flatMap(line => strings(line.tiers).map(id => [id, line.id])));
+}
+
+// 各时代开局的人口、疆域与军力。
+function scaleOf(index, era) {
+    let target = era;
+    if (target.kind === 'wasteland') target = crashEra(index, target);
+    if (target?.kind === 'punk') target = index.eras.get((target.from ?? [])[0]);
+    return { ...(OPENING_SCALE[target?.id] ?? (era.act === 'germination' ? {} : OPENING_SCALE.interstellar)) };
+}
+
+// 样式名写成选项、或要玩家补一句话的时候，取它的本名：兽耳（狐耳、猫耳……任选）是兽耳，胎纹的部位与形状是胎纹。
+function styleBase(name) {
+    return str(name).replace(/（.*?）/, '').split(/[、，,]/)[0].replace(/任选$/, '').replace(/的(?:描述|部位与形状|位置)$/, '');
+}
+
+// 定种：各外貌槽填成什么。挑中的部件决定每个槽有哪些样式可选；玩家在向导里挑定的原样记下，
+// 没挑的取进化得最远的那一种的本名，一样也没进化出的取默认。
+function looksOf(index, origin, mastered, chosen) {
+    const looks = {};
+    for (const slot of table(index, 'slots')) {
+        const key = SLOT_NAMES[slot.id];
+        if (!key) continue;
+        const picked = str(chosen?.[key]).trim();
+        if (picked) {
+            looks[key] = picked;
+            continue;
+        }
+        const styles = (slot.styles ?? []).filter(style => mastered.has(style.requires) && !(style.environments?.length && !style.environments.includes(origin.id)));
+        // 色域跟着起源环境走；其余没进化出样式的槽取默认。
+        const value = styles.length ? styleBase(styles.at(-1).name) : slot.id === 'palette' ? str(origin.tone) : str(slot.default);
+        if (value && value !== '—') looks[key] = value;
+    }
+    return looks;
+}
+
+// 色域写成一句话：毛色、发色、瞳色、肤色各取起源环境的几个主色。
+function paletteText(index, origin) {
+    const palette = plain(index.catalog.tables?.palette?.[origin.id]);
+    return [['fur', '毛色'], ['hair', '发色'], ['eye', '瞳色'], ['skin', '肤色']]
+        .filter(([field]) => strings(palette[field]).length)
+        .map(([field, label]) => `${label}：${strings(palette[field]).join('、')}`)
+        .join('；');
+}
+
+// 过往履历里的一颗种子：哲学、造物或习俗。写得不齐的记一笔，什么都没写返回 null。
+function historySeed(index, raw, type, subtype, label, taken, bad) {
+    if (!isObject(raw) || !Object.values(raw).some(value => value !== undefined && value !== '')) return null;
+    const name = str(raw.name).trim();
+    const text = str(raw.text).trim();
+    if (!name || name.length > 24) bad(`${label}要起个名字，至多 24 个字。`);
+    else if (taken.has(name)) bad(`${label}「${name}」和树上已有的东西重名。`);
+    else taken.add(name);
+    if (!text || text.length > 120) bad(`${label}要写一句话，至多 120 个字。`);
+    const note = str(raw.note).trim();
+    if (note.length > 60) bad(`${label}的来历至多 60 个字。`);
+    const effects = {};
+    const term = index.terms.get(str(raw.effect).trim());
+    if (term) {
+        if (term.scope !== 'civil') bad(`${label}的效果要从文明层的词条里选。`);
+        else effects[term.name] = num((term.sizes ?? [])[0]);
+    } else if (str(raw.effect).trim()) {
+        bad(`「${str(raw.effect).trim()}」不在效果词表里。`);
+    }
+    return {
+        key: '',
+        record: {
+            类型: type, 小类: subtype, 名称: name, 父节点: '', 缘起: note || '部落时代的往事',
+            说明: text, 效果: effects, 留于纪年: '开局之前', 时代: 'tribal', 种子: true, 阶段: '长成', 花费: 0,
+        },
+    };
+}
+
+// 扮演者那一支按模式填。四种个体模式各用自己那一支，其余留空。
+function actorOf(source, mode, person, statement, stance, lineage) {
+    const actor = isObject(source) ? clone(source) : {};
+    actor.模式 = mode;
+    actor.当前 = {};
+    actor.轮回 ??= {};
+    actor.永生 ??= {};
+    actor.血脉 ??= {};
+    actor.历代 ??= {};
+    actor.自我之问 ??= {};
+    if (mode === '文明意志') return actor;
+    actor.当前 = { 姓名: person.姓名, 称谓: person.称谓, 身份: person.身份, 年龄: person.年龄, 特长: person.特长, 状态: '在世' };
+    if (mode === '轮回者') {
+        actor.轮回.世代 = 1;
+        actor.自我之问.自我陈述 = statement;
+        actor.自我之问.位格 = stance;
+    } else if (mode === '永生者') {
+        actor.永生 = { ...plain(actor.永生), 本名: person.姓名, 现用名: person.姓名, 隐退次数: 0 };
+        actor.自我之问.自我陈述 = statement;
+        actor.自我之问.位格 = stance;
+    } else if (mode === '血脉传人') {
+        actor.血脉 = { ...plain(actor.血脉), 姓氏: lineage.family, 家训: lineage.motto, 世代: 1 };
+    }
+    return actor;
+}
+
+// 落笔：把创建向导的一份数据算成这一局的开局状态。只算不落——结算开局指令时走的是这一段，
+// 向导在落笔之前预览、挑错走的也是它。
+//
+// choices 是开局指令里带着的那一份：
+//   era      开局的时代（时代表里的代号）
+//   mode     扮演模式
+//   social   社会形态，可省；省了取时代的底色，歧路只能是它自己的底色
+//   race     起源环境 origin、食性 diet、名字 name、描述 desc、种族模板 template、挑中的部件 parts、
+//            定种时挑定的样貌 look、过往履历 philosophy / craft / custom
+//   civ      文明名 name、家园名 home、起始侧重 focus、过往的几件事 record（部落及之后才有）
+//   actor    角色档案，与轮回者、永生者的自我陈述 statement、位格 stance，血脉传人的姓氏与家训 lineage
+// 校验不过的毛病一条条记在 errors 里，fields 是每一条对应的那一栏（向导据此指回要改的那一页），变量树不动。
+export function opening(index, input, choices) {
+    const st = normalize(input);
+    const source = isObject(choices) ? choices : {};
+    const errors = [];
+    const fields = [];
+    const bad = (field, why) => {
+        fields.push(field);
+        errors.push(why);
+    };
+    const era = index.eras.get(str(source.era));
+    if (!era) bad('era', '没有选开局的时代，或者这个时代不在时代树上。');
+    else if (era.kind === 'ascension') bad('era', '飞升是这一局的终点，不能从那里开局。');
+    // 开过局的变量树上不再落笔：时代认得、或者只是写着却认不得，都不落。
+    if (eraOf(index, st) || st.科研.$时代 || st.文明.时代) bad('', '这一局已经开过局，不能再落一次。');
+    if (!era || errors.length) return { errors, fields, state: st, actor: undefined, facts: undefined };
+
+    const later = era.act !== 'germination';
+    const race = plain(source.race);
+    const civ = plain(source.civ);
+    const actor = plain(source.actor);
+    const mode = str(source.mode);
+    if (!MODES.includes(mode)) bad('mode', '扮演模式是五种里的一种。');
+
+    // 种族
+    const origin = table(index, 'origins').find(item => item.id === str(race.origin));
+    if (!origin) bad('race.origin', '要选一个起源环境。');
+    const diet = str(race.diet);
+    if (!DIETS.includes(diet)) bad('race.diet', '食性是草食、肉食、杂食之一。');
+    const name = str(race.name).trim();
+    const desc = str(race.desc).trim();
+    if (name.length > 24) bad('race.name', '种族的名字至多 24 个字。');
+    if (desc.length > 400) bad('race.desc', '种族的描述至多 400 字。');
+    // 模板长在它自己的起源环境里：套了模板又换了环境，就对不上。
+    const template = table(index, 'templates').find(item => item.id === str(race.template));
+    if (str(race.template) && !template) bad('race.template', '没有这个种族模板。');
+    if (template && origin && template.environment !== origin.id) {
+        const home = table(index, 'origins').find(item => item.id === template.environment)?.name ?? '别的起源环境';
+        bad('race.template', `种族模板「${template.name}」长在${home}，与选的起源环境对不上。`);
+    }
+
+    const trunk = trunkAt(index, era);
+    const picks = new Set(strings(race.parts));
+    const lines = bloodlineOf(index);
+    const have = new Set([...trunk, ...picks]);
+    let points = 0;
+    for (const id of picks) {
+        const node = index.byId.get(id);
+        if (!node?.part || node.field === 'TRUNK') {
+            bad('race.parts', `「${node?.name ?? id}」不是亚人进化路线上挑得走的部件。`);
+            continue;
+        }
+        if (node.field === 'ADAPT' && node.id !== origin?.adaptation) bad('race.parts', `「${node.name}」不是${origin?.name ?? '这个起源环境'}的环境特化。`);
+        const missing = node.requires.find(group => !group.some(member => have.has(member)));
+        if (missing) bad('race.parts', `「${node.name}」要先把「${index.byId.get(missing[0])?.name ?? missing[0]}」演化出来。`);
+        if (origin?.cheap?.includes(lines.get(id))) points += Math.round(num(node.cost) * num(OPENING.discount));
+        else points += num(node.cost);
+    }
+    if (!later && picks.size) bad('race.parts', '原生质与觉醒开局，样子是一路演化出来的，开局不挑部件。');
+    if (points > num(OPENING.points)) bad('race.parts', `挑部件花了 ${points} 点进化点，开局只有 ${num(OPENING.points)} 点。`);
+
+    const chosen = plain(race.look);
+    const looks = {};
+    for (const [key, value] of Object.entries(chosen)) {
+        if (!Object.values(SLOT_NAMES).includes(key) || !str(value).trim() || str(value).trim().length > 60) bad('race.look', `样貌的「${key}」写得不对：槽位是十个里的一个，内容是 1 到 60 个字。`);
+        else looks[key] = str(value).trim();
+    }
+    if (!later && Object.keys(chosen).length) bad('race.look', '原生质与觉醒开局，样貌由演化决定，开局不定种。');
+
+    // 过往履历：部落及之后都写一句哲学；定居及之后，头一样造物也要有——进了文明时代，科技类的新芽要有处可挂。
+    const taken = new Set(index.byName.keys());
+    const seeds = [];
+    let philosophy = null;
+    if (later) {
+        philosophy = historySeed(index, race.philosophy, '思想', '哲学发展', '哲学', taken, text => bad('race.philosophy', text));
+        if (!philosophy) bad('race.philosophy', '要写一句哲学：给它起个名字，写下这句话。');
+        const craft = historySeed(index, race.craft, '科技', '', '头一样造物', taken, text => bad('race.craft', text));
+        if (!craft && era.id !== 'tribal') bad('race.craft', '要写下头一样造物：给它起个名字，写一句话。');
+        const custom = historySeed(index, race.custom, '思想', '节庆', '那条习俗', taken, text => bad('race.custom', text));
+        for (const seed of [philosophy, craft, custom]) if (seed) seeds.push(seed);
+    }
+
+    // 文明设定
+    const civName = str(civ.name).trim();
+    const home = str(civ.home).trim();
+    const focusName = str(civ.focus);
+    const record = strings(civ.record).map(item => item.trim()).filter(Boolean);
+    if (civName.length > 24 || home.length > 24) bad('civ.name', '文明名与家园名各至多 24 个字。');
+    if (later && !FOCUSES.includes(focusName)) bad('civ.focus', '起始侧重是六种里的一种。');
+    if (record.length > 3 || record.some(item => item.length > 60)) bad('civ.record', '过往的几件事至多三条，每条至多 60 个字。');
+    const social = !later ? '' : era.kind === 'punk' ? str(era.social) : str(source.social) || str(era.social);
+    if (later && !SOCIALS.includes(social)) bad('social', '社会形态要是部落联盟、城邦、君主帝国、封建、神权、共和、财阀、动员国家之一。');
+
+    // 角色
+    const person = { 姓名: '', 称谓: '', 身份: '', 年龄: '', 特长: '' };
+    for (const [key, field] of Object.entries({ 姓名: 'name', 称谓: 'title', 身份: 'identity', 年龄: 'age', 特长: 'skill' })) {
+        person[key] = str(actor[field]).trim();
+        if (person[key].length > 40) bad('actor.profile', `角色档案的「${key}」至多 40 个字。`);
+    }
+    const statement = str(actor.statement).trim();
+    const stance = str(actor.stance).trim();
+    const lineage = { family: str(actor.lineage?.family).trim(), motto: str(actor.lineage?.motto).trim() };
+    if (statement.length > 120) bad('actor.statement', '自我陈述至多 120 个字。');
+    if (stance && !STANCES.includes(stance)) bad('actor.stance', '位格是五种里的一种。');
+    if (lineage.family.length > 24 || lineage.motto.length > 60) bad('actor.lineage', '姓氏至多 24 个字，家训至多 60 个字。');
+    if (mode === '轮回者' && (!person.姓名 || !statement || !person.身份)) bad('actor', '轮回者要有名字、第一句自我陈述，和第一世的出身。');
+    if (mode === '永生者' && (!person.姓名 || !statement)) bad('actor', '永生者要有名字和第一句自我陈述。');
+    if (mode === '逐代新人' && !person.姓名) bad('actor', '首位角色要有名字。');
+    if (mode === '血脉传人' && (!person.姓名 || !lineage.family || !lineage.motto)) bad('actor', '血脉传人要有姓氏、家训，和首代传人的名字。');
+
+    if (errors.length) return { errors, fields, state: st, actor: undefined, facts: undefined };
+
+    // 落笔
+    const base = openingBase(index, era);
+    st.科研.$已掌握 = [...base.kept];
+    st.科研.$遗存 = [...base.relics];
+    st.科研.$失传 = [...base.lost];
+    st.科研.$时代 = era.id;
+    st.科研.$来路 = base.line;
+    st.种族.$已掌握 = [...have];
+    st.种族.名称 = name;
+    st.种族.食性 = diet;
+    st.种族.起源环境 = origin.name;
+    st.种族.描述 = desc;
+    st.种族.模板 = template?.name ?? '';
+    st.种族.样貌 = later ? looksOf(index, origin, have, looks) : {};
+    const traits = {};
+    for (const ability of table(index, 'abilities')) traits[ability] = 0;
+    for (const id of picks) {
+        for (const [term, value] of Object.entries(index.byId.get(id)?.effects ?? {})) {
+            if (term in traits) traits[term] += num(value);
+        }
+    }
+    st.种族.特性 = traits;
+
+    // 过往履历长成的种子：造物挂在攀握的手下面；哲学挂在这个种族最打眼的一件部件下面，一件也没挑的挂在大脑化下面；
+    // 习俗挂在大脑化下面。
+    seeds.forEach((seed, position) => {
+        seed.key = `枝${position + 1}`;
+        seed.record.父节点 = seed.record.类型 === '科技' ? 'bio_hands'
+            : seed.record.小类 === '节庆' ? 'bio_brain' : philosophyParent(index, lines, picks, VISIBLE_LINES) || 'bio_brain';
+        st.科研.$新枝[seed.key] = seed.record;
+    });
+    st.种族.种子 = [...picks, ...seeds.map(seed => seed.key)];
+
+    const focus = later ? FOCUS_EFFECTS[focusName] ?? {} : {};
+    for (const [key, value] of Object.entries(scaleOf(index, era))) st.文明[key] = value;
+    st.文明.稳定 = num(OPENING.stability);
+    st.文明.开放 = num(OPENING.openness);
+    if (era.kind === 'wasteland') {
+        for (const [key, factor] of Object.entries(WASTELAND_SCALE)) {
+            st.文明[key] = key in BOUNDED_DEFAULT ? factor : Math.max(1, Math.round(num(st.文明[key]) * factor));
+        }
+    }
+    for (const [key, value] of Object.entries(focus)) {
+        if (key in BOUNDED) st.文明[key] = num(st.文明[key]) + value;
+    }
+    for (const [ability, [key, per]] of Object.entries(TRAIT_POINTS)) st.文明[key] = num(st.文明[key]) + num(traits[ability]) * per;
+    for (const seed of seeds) applyPoints(st, seed.record.效果);
+    st.文明.哲学 = philosophy?.record.说明 ?? '';
+    st.文明.社会形态 = social;
+    st.文明.名称 = later ? civName : '';
+    st.文明.家园 = later ? home : '';
+    st.文明.起始侧重 = later ? focusName : '';
+    st.文明.史记 = later ? record : [];
+    st.文明.纪年 = '';
+    st.文明.时代倾向 = Object.fromEntries(LEADS.map(lead => [lead, lead === focus.lead ? 3 : 0]));
+    st.科研.$令牌 = newToken();
+    derive(index, st, era);
+    clamp(st);
+
+    // 给向导在落笔之前预览用的概要。
+    const facts = {
+        era: era.id, eraName: era.name, act: index.acts.get(era.act)?.name ?? era.act, kind: era.kind, mode, social,
+        origin: origin.name, template: template?.name ?? '', focus: later ? focusName : '', lead: focus.lead ?? '',
+        points, pointsMax: num(OPENING.points),
+        abilities: { ...traits }, looks: { ...st.种族.样貌 }, palette: paletteText(index, origin),
+        kept: base.kept.size, relics: base.relics.size, lost: base.lost.size,
+        line: base.line.map(id => index.eras.get(id)?.name ?? id),
+        seeds: seeds.map(seed => seed.record.名称),
+        numbers: { 人口: st.文明.人口, 疆域: st.文明.疆域, 稳定: st.文明.稳定, 开放: st.文明.开放, 军力: st.文明.军力 },
+        resources: { ...st.文明.资源 }, bonus: { ...st.文明.修正 },
+        research: { count: st.科研.可立项.length, sample: st.科研.可立项.slice(0, 8).map(item => item.名称) },
+    };
+    return { errors, fields, state: st, actor: actorOf(input.扮演者, mode, person, statement, stance, lineage), facts };
+}
+
+// 哲学挂在哪一件部件下面：挑中的部件里，最打眼的那条线的头一阶。
+function philosophyParent(index, lines, picks, visible) {
+    for (const line of visible) {
+        const id = [...picks].find(item => lines.get(item) === line);
+        if (id) return id;
+    }
+    return '';
+}
+
+// 玩家的话里的开局指令：没有返回 undefined；有而读不出来返回 null；读得出来返回那一份数据。
+export function parseOpening(text) {
+    const found = str(text).match(OPENING_LINE)?.[1];
+    if (found === undefined) return undefined;
+    try {
+        const parsed = JSON.parse(found.trim());
+        return isObject(parsed) ? parsed : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+export const openDirective = choices => `【科研台·开局】${JSON.stringify(choices)}`;
+
+// 给创建向导画的表：时代树上各个时代的开局基线概要，和捏种族要用的那几张。
+// 向导不认节点与时代的代号，表里到处带着名字；侧重与能力的折算也在这里，和落笔用的是同一份。
+export function openingData(index) {
+    const eraName = id => index.eras.get(id)?.name ?? id;
+    const nodeName = id => index.byId.get(id)?.name ?? id;
+    const part = node => ({ id: node.id, name: node.name, cost: num(node.cost), effects: { ...plain(node.effects) }, requires: node.requires.map(group => [...group]) });
+    return {
+        version: OPENING.version,
+        points: num(OPENING.points),
+        discount: num(OPENING.discount),
+        modes: MODES, stances: STANCES, focuses: FOCUSES, diets: DIETS, socials: SOCIALS,
+        focusDetails: FOCUSES.map(name => {
+            const { lead, bonus, ...points } = FOCUS_EFFECTS[name];
+            return { name, lead, points: { ...points }, bonus: { ...bonus } };
+        }),
+        traitTerms: TRAIT_TERMS.map(([ability, rate, terms]) => ({ ability, rate, terms: { ...terms } })),
+        traitPoints: Object.fromEntries(Object.entries(TRAIT_POINTS).map(([ability, [key, per]]) => [ability, { key, per }])),
+        starTerms: Object.fromEntries(Object.entries(FOCUS_TERMS).map(([term, terms]) => [term, terms.stars ?? ''])),
+        abilities: table(index, 'abilities').map(item => str(item)),
+        acts: (index.catalog.acts ?? []).map(act => ({ ...plain(act) })),
+        // 能开局的时代：飞升是这一局的终点，不在其中。
+        eras: [...index.eras.values()].filter(era => era.kind !== 'ascension').map(era => {
+            const base = openingBase(index, era);
+            return {
+                id: era.id, name: era.name, act: era.act, kind: era.kind, order: era.order, social: str(era.social),
+                from: strings(era.from).map(id => ({ id, name: eraName(id) })),
+                milestones: strings(era.milestones).map(id => ({ id, name: nodeName(id) })),
+                exits: (era.exits ?? []).map(exit => ({ to: exit.to, name: eraName(exit.to), kind: exit.kind })),
+                baseline: { ...plain(era.baseline) },
+                kept: base.kept.size, relics: base.relics.size, lost: base.lost.size,
+                relicNames: strings(era.relics).map(nodeName),
+                line: base.line.map(eraName),
+            };
+        }),
+        origins: table(index, 'origins').map(item => ({ ...item })),
+        templates: table(index, 'templates').map(item => ({ ...item })),
+        trunk: index.nodes.filter(node => node.field === 'TRUNK').map(node => ({ id: node.id, name: node.name, tier: node.tier })),
+        bloodlines: table(index, 'bloodlines').map(line => ({
+            id: line.id, name: line.name, slot: str(line.slot), attach: str(line.attach),
+            tiers: strings(line.tiers).map((id, position) => ({ ...part(index.byId.get(id)), tier: position + 1 })),
+        })),
+        adaptations: index.nodes.filter(node => node.field === 'ADAPT').map(part),
+        slots: table(index, 'slots').map(slot => ({
+            id: slot.id, name: SLOT_NAMES[slot.id] ?? str(slot.name), default: str(slot.default), note: str(slot.note),
+            from: strings(slot.filled_by),
+            styles: (slot.styles ?? []).map(style => {
+                const name = str(style.name);
+                // base 是样式的本名（向导与落笔都拿它当选项名），describe 为真时要玩家补一句描述。
+                return {
+                    name, base: styleBase(name), describe: /的(?:描述|部位与形状|位置)$/.test(name),
+                    requires: str(style.requires), environments: strings(style.environments),
+                };
+            }),
+        })),
+        palette: clone(index.catalog.tables?.palette ?? {}),
+        exitKinds: { ...EXIT_NAMES },
+        effects: [...index.terms.values()].filter(term => term.scope === 'civil').map(term => ({
+            name: term.name, kind: str(term.kind), small: num((term.sizes ?? [])[0]), desc: str(term.desc),
+        })),
+    };
 }
 
 // ---------- 写回 ----------

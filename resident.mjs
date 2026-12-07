@@ -17,11 +17,14 @@ export const RESIDENT = [
 // 条目上认领常驻项的标记。
 export const RESIDENT_FLAG = 'jinhuaResident';
 
+// 一项增减怎么写：带正负号；按百分比加的带百分号，按点加的不带。是哪一样，看词条表。
+export function changeText(index, name, value) {
+    return `${Number(value) >= 0 ? '+' : ''}${value}${index.terms.get(name)?.kind === '百分比' ? '%' : ''}`;
+}
+
 // 效果写成一行：稳定 +3、科研 +5%。
 export function effectText(effects, index) {
-    return Object.entries(effects ?? {})
-        .map(([name, value]) => `${name} ${Number(value) >= 0 ? '+' : ''}${value}${index.terms.get(name)?.kind === '百分比' ? '%' : ''}`)
-        .join('、');
+    return Object.entries(effects ?? {}).map(([name, value]) => `${name} ${changeText(index, name, value)}`).join('、');
 }
 
 // 现在在研什么、能立项什么、上轮做成了什么。叙事申报时要点名节点，所以写成「名称〔ID〕」。
@@ -84,6 +87,7 @@ export function identityText(tree, index) {
 export function residentTexts(index, details, statData) {
     if (!statData?.文明 || !statData?.科研) return {};
     const { tree, era } = resolve(index, statData);
+    // 还没开局的会话（认不出时代）不写任何东西。
     if (!era) return {};
     return Object.fromEntries(RESIDENT.map(item => [item.name, item.name === '当前科研' ? researchText(tree, index, details) : identityText(tree, index)]));
 }
@@ -96,6 +100,17 @@ function nextUid(entries) {
 
 export function residentEntry(entry) {
     return RESIDENT.some(item => item.name === entry?.[RESIDENT_FLAG]) ? entry[RESIDENT_FLAG] : '';
+}
+
+// 把这本书里的常驻条目全部摘掉，返回有没有摘下东西。
+export function clearResident(book) {
+    let removed = false;
+    for (const uid of Object.keys(book.entries)) {
+        if (!residentEntry(book.entries[uid])) continue;
+        delete book.entries[uid];
+        removed = true;
+    }
+    return removed;
 }
 
 // 把算好的内容落进知识书：每项一条蓝灯，常驻、不占世界书的预算、不参与递归。内容没变就不动。

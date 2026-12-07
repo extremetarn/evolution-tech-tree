@@ -1,23 +1,24 @@
 // 规则引擎的单元测试：node --test tests/*.test.mjs
 //
-// 目录用插件自带的 data/catalog.json；开局变量用卡的那一份（项目目录下 02-开场白与向导/初始变量.json），
-// 测的是“卡实际带着的数据跑起来是什么样”。
+// 目录用插件自带的 data/catalog.json；变量树用卡的那一份（项目目录下 02-开场白与向导/）：
+// 初始变量是空白的种子，开局样例是一份落笔用的数据，测的是“卡实际带着的数据跑起来是什么样”。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-    OWNED, RULES, VERSION, diff, directive, exitProgress, grownOnBoard, indexCatalog, nodeStates, normalize, parseDirectives, parseValue,
-    resolve, scopeNodes, settle, trustMark, trustedBy,
+    OPENING, OWNED, RULES, VERSION, diff, directive, exitProgress, grownOnBoard, indexCatalog, nodeStates, normalize, openDirective, opening,
+    openingData, parseDirectives, parseOpening, parseValue, resolve, scopeNodes, settle, trustMark, trustedBy,
 } from '../engine.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8'));
 const index = indexCatalog(catalog);
+const read = name => JSON.parse(readFileSync(new URL('../../02-开场白与向导/' + name, import.meta.url), 'utf8'));
 
-// 开局变量的副本；每次用新的。
-function base() {
-    return JSON.parse(readFileSync(new URL('../../02-开场白与向导/初始变量.json', import.meta.url), 'utf8'));
-}
+// 还没开局的变量树：卡带的那一份空白种子。每次用新的。
+const seed = () => read('初始变量.json');
+// 开过局的变量树：空白种子照样例落笔（定居、文明意志、茸耳族）。
+const base = () => settle(index, seed(), { directives: openDirective(read('开局样例.json')) }).state;
 
 // 走一轮叙事：把申报写进变量树，再结算。
 function round(state, declared = {}, directives = '') {
@@ -52,13 +53,15 @@ test('目录索引', () => {
     assert.equal(VERSION, '0.1.0');
 });
 
-test('开局：不推进的一次结算补齐派生字段，可立项是三件接缝', () => {
-    const first = settle(index, base());
+test('开局：落笔后的头一次结算什么都不动，可立项是三件接缝', () => {
+    const opened = base();
+    const first = settle(index, opened);
     assert.deepEqual(ready(first.state), ['seam_fire', 'seam_stone_tools', 'seam_language']);
     assert.deepEqual(first.state.科研.可立项[0], { ID: 'seam_fire', 名称: '用火', 类别: '科技' });
-    assert.equal(first.state.文明.资源.科研产出, 400);
+    // 样例里种族有一点感知，侧重是求真：科研产出 400 × (1 + 15%)。
+    assert.equal(first.state.文明.资源.科研产出, 460);
     assert.equal(first.state.文明.资源.文化, 350);
-    assert.deepEqual(first.state.文明.修正, {});
+    assert.deepEqual(first.state.文明.修正, { 科研: 15, 谍报: 1 });
     assert.deepEqual(first.state.文明.出路, []);
     assert.equal(first.state.科研.$轮, 0);
     assert.match(first.state.科研.$令牌, /^[0-9a-f]{32}$/);
@@ -66,9 +69,9 @@ test('开局：不推进的一次结算补齐派生字段，可立项是三件�
     // 再结算一次什么都不变：重放是幂等的。
     const again = settle(index, first.state);
     assert.deepEqual(again.state, first.state);
-    // 要写回的只有变过的那几项。
-    const paths = diff(base(), first.state).map(write => write.path.join('/'));
-    assert.deepEqual(paths, ['科研/可立项', '科研/$令牌']);
+    // 要写回的只有结算记录：落笔那一次留下的那一行清掉了，其余都在落笔时写过。
+    assert.deepEqual(diff(opened, first.state).map(write => write.path.join('/')), ['科研/$日志']);
+    assert.deepEqual(diff(again.state, settle(index, again.state).state), []);
 });
 
 test('研究循环：立项、推进、完成、效果并进产出', () => {
@@ -84,7 +87,7 @@ test('研究循环：立项、推进、完成、效果并进产出', () => {
     assert.equal(second.state.科研.在研.seam_fire, undefined);
     assert.deepEqual(done(second.state), ['seam_fire']);
     assert.deepEqual(second.state.科研.上轮.完成, ['用火']);
-    assert.deepEqual(second.state.文明.修正, { 人口增长: 5 });
+    assert.deepEqual(second.state.文明.修正, { 人口增长: 5, 科研: 15, 谍报: 1 });
     assert.deepEqual(ready(second.state), ['seam_stone_tools', 'tech_pottery', 'seam_language']);
 
     const third = round(second.state, { 立项: ['石器', '语言', 'tech_sailing'] });
@@ -97,7 +100,7 @@ test('研究循环：立项、推进、完成、效果并进产出', () => {
     assert.deepEqual(fourth.state.科研.上轮.完成, ['石器', '语言']);
     // 语言的 文化+5% 并进了文化的产出。
     assert.equal(fourth.state.文明.资源.文化, 368);
-    assert.equal(fourth.state.文明.资源.科研产出, 400);
+    assert.equal(fourth.state.文明.资源.科研产出, 460);
     assert.equal(fourth.state.科研.$轮, 4);
 });
 
@@ -137,9 +140,9 @@ test('提升：叙事申报触发，进度按比例补上，一件只提升一�
     assert.ok(founded.state.科研.$日志.some(line => line.includes('「铸铜术」的提升成立（击杀3个蛮族单位），进度 +320。')));
     assert.equal(RULES.boostRatio, 0.4);
 
-    // 下一轮推进 400，到 720，还没做完；再申报一次提升不受理。
+    // 下一轮推进 460，到 780，还没做完；再申报一次提升不受理。
     const next = round(founded.state, { 触发: ['铸铜术'] });
-    assert.equal(next.state.科研.在研.tech_bronze_working.进度, 720);
+    assert.equal(next.state.科研.在研.tech_bronze_working.进度, 780);
     assert.match(rejected(next)[0], /触发「铸铜术」未受理：已经提升过一次/);
     assert.ok(done(round(next.state).state).includes('tech_bronze_working'));
 
@@ -168,12 +171,12 @@ test('新芽：结构校验', () => {
     const good = round(base(), { 新芽: [council] });
     assert.deepEqual(rejected(good), []);
     assert.deepEqual(good.state.科研.新芽, {
-        芽2: {
+        芽3: {
             类型: '思想', 小类: '制度', 名称: '火塘议会', 父节点: '枝1', 缘起: '两族为水源争执之后', 说明: '各族长老围火塘议事', 效果: { 稳定: 3 }, 提出轮: 0,
         },
     });
     assert.ok(good.state.科研.上轮.事件.includes('长出一颗芽：「火塘议会」，等玩家留。'));
-    assert.equal(good.state.科研.新芽.芽2.父节点, '枝1');
+    assert.equal(good.state.科研.新芽.芽3.父节点, '枝1');
 
     const bad = round(base(), {
         新芽: [
@@ -217,7 +220,7 @@ test('新芽：从种子里长、效果走词表、一次至多两颗', () => {
 
     // 幅度写“小”或“大”也认。
     const sized = round(base(), { 新芽: [{ ...council, 效果: { 科研: '大' } }] });
-    assert.deepEqual(sized.state.科研.新芽.芽2.效果, { 科研: 10 });
+    assert.deepEqual(sized.state.科研.新芽.芽3.效果, { 科研: 10 });
 
     const batch = round(base(), { 新芽: [council, { ...council, 名称: '长冬节', 小类: '节庆' }, { ...council, 名称: '驿传' }] });
     assert.deepEqual(Object.values(batch.state.科研.新芽).map(item => item.名称), ['火塘议会', '长冬节']);
@@ -228,26 +231,27 @@ test('新芽：留下、研究、长成', () => {
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 开放: 3 } };
     const proposed = round(base(), { 新芽: [council] });
 
-    const kept = act(proposed.state, { $操作: [{ 操作: '留芽', 芽: '芽2' }] });
-    assert.equal(kept.state.科研.新芽.芽2, undefined);
-    assert.equal(kept.state.科研.$新枝.枝2.阶段, '在研');
-    assert.equal(kept.state.科研.$新枝.枝2.种子, false);
-    assert.equal(kept.state.科研.$新枝.枝2.时代, 'settled');
-    assert.equal(kept.state.科研.$新枝.枝2.留于纪年, '定居历元年');
-    assert.equal(kept.state.科研.$新枝.枝2.提出轮, undefined);
-    assert.deepEqual(kept.state.科研.在研.枝2, { 名称: '火塘议会', 类别: '新枝·思想', 花费: 525, 进度: 0 });
+    const kept = act(proposed.state, { $操作: [{ 操作: '留芽', 芽: '芽3' }] });
+    assert.equal(kept.state.科研.新芽.芽3, undefined);
+    assert.equal(kept.state.科研.$新枝.枝3.阶段, '在研');
+    assert.equal(kept.state.科研.$新枝.枝3.种子, false);
+    assert.equal(kept.state.科研.$新枝.枝3.时代, 'settled');
+    // 开局的纪年由叙事在第一段里立下，这时还是空的。
+    assert.equal(kept.state.科研.$新枝.枝3.留于纪年, '');
+    assert.equal(kept.state.科研.$新枝.枝3.提出轮, undefined);
+    assert.deepEqual(kept.state.科研.在研.枝3, { 名称: '火塘议会', 类别: '新枝·思想', 花费: 525, 进度: 0 });
     assert.deepEqual(ready(kept.state), ['seam_fire', 'seam_stone_tools']);
     assert.match(kept.state.科研.$日志.at(-1), /留下「火塘议会」，排进研究/);
 
     const grown = round(round(kept.state).state).state;
-    assert.equal(grown.科研.$新枝.枝2.阶段, '长成');
-    assert.equal(grown.科研.在研.枝2, undefined);
+    assert.equal(grown.科研.$新枝.枝3.阶段, '长成');
+    assert.equal(grown.科研.在研.枝3, undefined);
     assert.deepEqual(grown.科研.上轮.完成, ['火塘议会']);
     assert.equal(grown.文明.开放, 53);
     assert.deepEqual(ready(grown), ['seam_fire', 'seam_stone_tools', 'seam_language']);
 
     // 丢掉的芽就没了。
-    const dropped = act(proposed.state, { $操作: [{ 操作: '弃芽', 芽: '芽2' }] });
+    const dropped = act(proposed.state, { $操作: [{ 操作: '弃芽', 芽: '芽3' }] });
     assert.deepEqual(dropped.state.科研.新芽, {});
     assert.match(rejected(act(proposed.state, { $操作: [{ 操作: '留芽', 芽: '芽9' }] }))[0], /留芽「芽9」未受理：没有这颗芽/);
 });
@@ -255,24 +259,24 @@ test('新芽：留下、研究、长成', () => {
 test('新芽：市政那条线忙着时先排队，空出来自动立项', () => {
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 稳定: 3 } };
     const proposed = round(base(), { 新芽: [council], 立项: ['seam_language'] });
-    const kept = act(proposed.state, { $操作: [{ 操作: '留芽', 芽: '芽2' }] });
-    assert.equal(kept.state.科研.$新枝.枝2.阶段, '待研');
-    assert.equal(kept.state.科研.在研.枝2, undefined);
+    const kept = act(proposed.state, { $操作: [{ 操作: '留芽', 芽: '芽3' }] });
+    assert.equal(kept.state.科研.$新枝.枝3.阶段, '待研');
+    assert.equal(kept.state.科研.在研.枝3, undefined);
     assert.deepEqual(names(kept.state.科研.在研), ['seam_language']);
 
     const freed = round(kept.state);
     assert.equal(freed.state.科研.在研.seam_language, undefined);
-    assert.equal(freed.state.科研.$新枝.枝2.阶段, '在研');
-    assert.equal(freed.state.科研.在研.枝2.进度, 0);
+    assert.equal(freed.state.科研.$新枝.枝3.阶段, '在研');
+    assert.equal(freed.state.科研.在研.枝3.进度, 0);
 });
 
 test('新芽：没人留的芽过五轮就枯；在册有上限', () => {
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 稳定: 3 } };
     let state = round(base(), { 新芽: [council] }).state;
     for (let count = 0; count < 4; count++) state = round(state).state;
-    assert.ok(state.科研.新芽.芽2);
+    assert.ok(state.科研.新芽.芽3);
     state = round(state).state;
-    assert.equal(state.科研.新芽.芽2, undefined);
+    assert.equal(state.科研.新芽.芽3, undefined);
     assert.ok(state.科研.上轮.事件.includes('「火塘议会」没人留，枯了。'));
 
     const crowded = base();
@@ -281,8 +285,8 @@ test('新芽：没人留的芽过五轮就枯；在册有上限', () => {
 });
 
 test('指令与信任记号', () => {
-    const message = '去河边看看。\n【科研台·立项】seam_fire\n【科研台·留芽】芽1 \n【科研台·弃芽】芽2';
-    assert.deepEqual(parseDirectives(message), [{ kind: '立项', ref: 'seam_fire' }, { kind: '留芽', ref: '芽1' }, { kind: '弃芽', ref: '芽2' }]);
+    const message = '去河边看看。\n【科研台·立项】seam_fire\n【科研台·留芽】芽1 \n【科研台·弃芽】芽3';
+    assert.deepEqual(parseDirectives(message), [{ kind: '立项', ref: 'seam_fire' }, { kind: '留芽', ref: '芽1' }, { kind: '弃芽', ref: '芽3' }]);
     assert.equal(directive('立项', 'seam_fire'), '【科研台·立项】seam_fire');
     assert.deepEqual(parseDirectives('这句话里【科研台·立项】seam_fire 没有单独成行'), []);
 
@@ -353,12 +357,13 @@ test('叙事写的数值被夹回范围；旧写法的二元组也认', () => {
 });
 
 test('只读的界面：解析当前时代、时代范围、盘上的新枝', () => {
-    const { tree, era } = resolve(index, base());
+    const opened = base();
+    const { tree, era } = resolve(index, opened);
     assert.equal(era.id, 'settled');
     assert.equal(tree.科研.$时代, 'settled');
-    // 只解析不结算：不生成记号，没有任何要写回的改动。
-    assert.equal(tree.科研.$令牌, '');
-    assert.deepEqual(diff(base(), tree), []);
+    // 只解析不结算：记号原样，没有任何要写回的改动。
+    assert.equal(tree.科研.$令牌, opened.科研.$令牌);
+    assert.deepEqual(diff(opened, tree), []);
     const scope = scopeNodes(index, tree).map(node => node.id);
     assert.equal(scope.length, 22);
     assert.ok(scope.includes('seam_fire') && !scope.includes(index.nodes.find(node => node.era === 'classical').id));
@@ -373,10 +378,10 @@ test('只读的界面：解析当前时代、时代范围、盘上的新枝', ()
     // 开局那颗新枝是部落时代留下的、已经长成：不算定居这一盘上的。
     assert.deepEqual(grownOnBoard(index, tree, era), []);
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 稳定: 3 } };
-    const kept = act(round(base(), { 新芽: [council] }).state, { $操作: [{ 操作: '留芽', 芽: '芽2' }] });
-    assert.deepEqual(grownOnBoard(index, kept.state, era).map(item => [item.id, item.lane, item.status]), [['枝2', 'CIVIC', 'active']]);
+    const kept = act(round(base(), { 新芽: [council] }).state, { $操作: [{ 操作: '留芽', 芽: '芽3' }] });
+    assert.deepEqual(grownOnBoard(index, kept.state, era).map(item => [item.id, item.lane, item.status]), [['枝3', 'CIVIC', 'active']]);
     // 市政那条线忙着：留下的先排队。
-    const queued = act(round(base(), { 新芽: [council], 立项: ['seam_language'] }).state, { $操作: [{ 操作: '留芽', 芽: '芽2' }] });
+    const queued = act(round(base(), { 新芽: [council], 立项: ['seam_language'] }).state, { $操作: [{ 操作: '留芽', 芽: '芽3' }] });
     assert.deepEqual(grownOnBoard(index, queued.state, era).map(item => item.status), ['queued']);
     // 读不出时代时什么都不画。
     assert.deepEqual(scopeNodes(index, normalize({})), []);

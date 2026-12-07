@@ -6,16 +6,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { indexCatalog, settle } from '../engine.mjs';
+import { indexCatalog, openDirective, settle } from '../engine.mjs';
 import { CARD, eraBoard } from '../era.mjs';
 import { cardBuild } from '../catalog.mjs';
 import { appendDirective, owns, patchText } from '../mvu-link.mjs';
-import { RESIDENT, RESIDENT_FLAG, effectText, putResident, residentEntry, residentTexts } from '../resident.mjs';
+import { RESIDENT, RESIDENT_FLAG, changeText, effectText, putResident, residentEntry, residentTexts } from '../resident.mjs';
 
 const read = name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
 const index = indexCatalog(read('catalog.json'));
 const details = new Map(read('tech-tree.json').nodes.map(node => [node.id, node]));
-const base = () => JSON.parse(readFileSync(new URL('../../02-开场白与向导/初始变量.json', import.meta.url), 'utf8'));
+// 空白的种子照样例落笔（定居、文明意志、茸耳族）之后的变量树。
+const base = () => settle(index, read('../../02-开场白与向导/初始变量.json'), { directives: openDirective(read('../../02-开场白与向导/开局样例.json')) }).state;
 
 // 走一轮叙事；act 是玩家的一次操作。
 function round(state, declared = {}) {
@@ -68,17 +69,17 @@ test('盘面：开局是定居的二十二件，按泳道与深度摆开', () =>
 });
 
 test('盘面：留下的新枝画在来路的旁边', () => {
-    const kept = act(round(base(), { 新芽: [council] }), { $操作: [{ 操作: '留芽', 芽: '芽2' }] });
+    const kept = act(round(base(), { 新芽: [council] }), { $操作: [{ 操作: '留芽', 芽: '芽3' }] });
     const board = boardOf(kept);
     const byId = Object.fromEntries(board.nodes.map(node => [node.id, node]));
     assert.equal(board.nodes.length, 24);
-    assert.equal(byId.枝2.kind, 'grown');
-    assert.equal(byId.枝2.lane, 'CIVIC');
-    assert.equal(byId.枝2.status, 'active');
-    assert.deepEqual(byId.枝2.requires, [['来路·枝1']]);
+    assert.equal(byId.枝3.kind, 'grown');
+    assert.equal(byId.枝3.lane, 'CIVIC');
+    assert.equal(byId.枝3.status, 'active');
+    assert.deepEqual(byId.枝3.requires, [['来路·枝1']]);
     assert.equal(byId.来路·枝1.kind, 'context');
     assert.equal(byId.来路·枝1.name, '雪中不弃');
-    assert.ok(byId.枝2.x > byId.来路·枝1.x, '新枝排在来路的后面');
+    assert.ok(byId.枝3.x > byId.来路·枝1.x, '新枝排在来路的后面');
     assert.equal(board.detail('来路·枝1'), undefined);
     assertSpaced(board);
     // 新芽还没留下时不进盘面。
@@ -96,6 +97,10 @@ test('常驻项的文字', () => {
     assert.equal(effectText({ 稳定: 3, 科研: 5, 开放: -2 }, index), '稳定 +3、科研 +5%、开放 -2');
     assert.equal(effectText({}, index), '');
     assert.equal(effectText(null, index), '');
+    // 按点加的词条不带百分号：盘上的概况与常驻条目写的是同一份。
+    assert.equal(changeText(index, '谍报', 1), '+1');
+    assert.equal(changeText(index, '军力', 12), '+12');
+    assert.equal(changeText(index, '科研', 15), '+15%');
 
     const opening = residentTexts(index, details, settle(index, base()).state);
     assert.deepEqual(Object.keys(opening), RESIDENT.map(item => item.name));
@@ -103,7 +108,10 @@ test('常驻项的文字', () => {
     assert.match(opening['当前科研'], /\n- 石器〔seam_stone_tools〕（科技）：打制石器/);
     assert.match(opening['当前科研'], /\n上轮：没有值得记的事\n至此 0 轮。$/);
     assert.match(opening['种族与文化'], /^【种族与文化】.*\n茸耳族｜温带森林｜杂食：/);
-    assert.match(opening['种族与文化'], /\n样貌：耳＝兽耳\n/);
+    // 样貌是整张种族卡：挑定的耳朵，加上没进化的槽位各自的默认样子。
+    assert.match(opening['种族与文化'], /\n样貌：耳＝兽耳，眼＝圆瞳、普通大小，角＝无，尾＝无，翼＝无，手＝普通的手，肤纹＝光滑，体格＝匀称，色域＝常见的人间色\n/);
+    assert.match(opening['种族与文化'], /\n特性：潜行 1，感知 1\n/);
+    assert.match(opening['种族与文化'], /\n独门技艺：\n- 火种罐：封着火种的陶罐，搬一回家就把火带上\n/);
     assert.match(opening['种族与文化'], /\n哲学：靠互相取暖活下来的民族/);
     assert.match(opening['种族与文化'], /\n思想与制度：\n- 雪中不弃（哲学发展）：靠互相取暖活下来的民族，相信没有人该被丢在雪里（稳定 \+3）$/);
 
