@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { OPENING, indexCatalog, openDirective, opening, openingData, parseOpening, settle } from '../engine.mjs';
+import { OPENING, indexCatalog, openDirective, opening, openingData, parseDirectives, parseOpening, settle } from '../engine.mjs';
 
 const index = indexCatalog(JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8')));
 const read = name => JSON.parse(readFileSync(new URL('../../02-开场白与向导/' + name, import.meta.url), 'utf8'));
@@ -263,8 +263,8 @@ test('校验：角色页按扮演模式要的东西', () => {
     const actor = { name: '阿芜', identity: '猎户的女儿', statement: '我是记得每一世的那一个' };
     assert.match(faults({ mode: '轮回者' }).join('|'), /轮回者要有名字、第一句自我陈述，和第一世的出身/);
     assert.match(faults({ mode: '轮回者', actor: { ...actor, identity: '' } }).join('|'), /轮回者要有名字、第一句自我陈述，和第一世的出身/);
-    assert.match(faults({ mode: '轮回者', actor: { ...actor, stance: '神仙' } }).join('|'), /位格是五种里的一种/);
-    assert.deepEqual(faults({ mode: '轮回者', actor: { ...actor, stance: '先知' } }), []);
+    // 称号不在开局定：开局数据里带了也不认，不算毛病，也不落进变量。
+    assert.deepEqual(faults({ mode: '轮回者', actor: { ...actor, stance: '先知', 称号: '史官' } }), []);
     assert.match(faults({ mode: '永生者' }).join('|'), /永生者要有名字和第一句自我陈述/);
     assert.match(faults({ mode: '逐代新人' }).join('|'), /首位角色要有名字/);
     assert.match(faults({ mode: '血脉传人' }).join('|'), /血脉传人要有姓氏、家训，和首代传人的名字/);
@@ -274,24 +274,109 @@ test('校验：角色页按扮演模式要的东西', () => {
     assert.match(faults({ mode: '血脉传人', actor: { name: '洛青', lineage: { family: '洛', motto: '家'.repeat(61) } } }).join('|'), /姓氏至多 24 个字，家训至多 60 个字/);
 
     const blank = seed().扮演者;
-    const reincarnated = open({ mode: '轮回者', actor: { ...actor, stance: '先知' } }).opening;
+    const reincarnated = open({ mode: '轮回者', actor }).opening;
     assert.equal(reincarnated.模式, '轮回者');
     assert.deepEqual(reincarnated.当前, { 姓名: '阿芜', 称谓: '', 身份: '猎户的女儿', 年龄: '', 特长: '', 状态: '在世' });
     assert.deepEqual(reincarnated.轮回, { 世代: 1, 历世: {} });
     assert.equal(reincarnated.自我之问.自我陈述, '我是记得每一世的那一个');
-    assert.equal(reincarnated.自我之问.位格, '先知');
+    // 开局时没有称号：四项都是空的，空着就是凡人。
+    assert.deepEqual([reincarnated.自我之问.称号, reincarnated.自我之问.称号由来, reincarnated.自我之问.拒斥的称号, reincarnated.自我之问.历代称号], ['', '', [], []]);
     assert.equal(reincarnated.自我之问.疏离, blank.自我之问.疏离);
     assert.deepEqual(reincarnated.永生, blank.永生);
 
     const immortal = open({ mode: '永生者', actor: { name: '澪', statement: '我是那一粒不肯死的细胞' } }).opening;
     assert.deepEqual(immortal.永生, { 本名: '澪', 现用名: '澪', 隐退次数: 0 });
-    assert.equal(immortal.自我之问.位格, '');
+    assert.equal(immortal.自我之问.称号, '');
     assert.deepEqual(immortal.轮回, blank.轮回);
     const heir = open({ mode: '血脉传人', actor: { name: '洛青', title: '长女', skill: '相马', lineage: { family: '洛', motto: '火不灭，家不散' } } }).opening;
     assert.deepEqual(heir.血脉, { ...blank.血脉, 姓氏: '洛', 家训: '火不灭，家不散', 世代: 1 });
     assert.deepEqual([heir.当前.姓名, heir.当前.称谓, heir.当前.特长], ['洛青', '长女', '相马']);
     assert.equal(heir.自我之问.自我陈述, '');
     assert.deepEqual([heir.轮回, heir.永生, heir.历代], [blank.轮回, blank.永生, blank.历代]);
+});
+
+test('称号：开局没有，叙事给的与玩家要的才成立，拒斥过的不再给', () => {
+    // 开了一局的轮回者：变量树里带着落笔时写好的扮演者。
+    const play = (mode = '轮回者') => {
+        const made = open({ mode, actor: { name: '阿芜', identity: '猎户的女儿', statement: '我是记得每一世的那一个' } });
+        return { ...made.state, 扮演者: made.opening };
+    };
+    const wear = (tree, ...fields) => {
+        const worn = structuredClone(tree);
+        Object.assign(worn.扮演者.自我之问, ...fields);
+        return worn;
+    };
+    const EMPTY = { 称号: '', 称号由来: '', 拒斥的称号: [], 历代称号: [], changed: false };
+    const notes = pass => settle(index, play(), pass).log.map(line => `[${line.level}] ${line.text}`);
+
+    // 叙事什么都没写：什么都没变。
+    assert.deepEqual(settle(index, play(), {}).questions, EMPTY);
+    assert.deepEqual(settle(index, play(), { titles: { 称号: '', 称号由来: '', 拒斥的称号: [] } }).questions, EMPTY);
+
+    // 叙事给一顶：称号与由来一起成立。
+    const PROPHET = { 称号: '先知', 称号由来: '三回洪水，都是他先开口的河谷活了下来' };
+    const given = settle(index, play(), { titles: PROPHET });
+    assert.deepEqual(given.questions, { ...PROPHET, 拒斥的称号: [], 历代称号: [], changed: true });
+    assert.ok(given.log.some(line => line.text === '称号：文明称你为「先知」。'));
+    // 原样再写一遍不算改动。
+    assert.deepEqual(settle(index, wear(play(), PROPHET), { titles: PROPHET }).questions, { ...EMPTY, ...PROPHET, changed: false });
+
+    // 换一顶：旧的连同时代进历代称号。
+    const HISTORIAN = { 称号: '史官', 称号由来: '部落里的事从此由他记' };
+    const changed = settle(index, wear(play(), PROPHET), { titles: HISTORIAN });
+    assert.deepEqual(changed.questions, { ...HISTORIAN, 拒斥的称号: [], 历代称号: ['先知（定居）'], changed: true });
+
+    // 叙事替玩家摘掉：称号与由来清空，那一顶记进拒斥的名单，旧的一顶进历代称号。
+    const refused = settle(index, wear(play(), HISTORIAN), { titles: { 称号: '', 拒斥的称号: ['史官'] } });
+    assert.deepEqual(refused.questions, { 称号: '', 称号由来: '', 拒斥的称号: ['史官'], 历代称号: ['史官（定居）'], changed: true });
+    // 拒斥过的不再给；名单只添不删，叙事划不掉。
+    const refusing = wear(play(), { 拒斥的称号: ['史官'] });
+    assert.deepEqual(settle(index, refusing, { titles: { 称号: '史官' } }).questions, { ...EMPTY, 拒斥的称号: ['史官'] });
+    assert.deepEqual(settle(index, refusing, { titles: { 拒斥的称号: [] } }).questions, { ...EMPTY, 拒斥的称号: ['史官'] });
+    assert.ok(settle(index, refusing, { titles: { 称号: '史官' } }).log.some(line => line.level === 'reject' && line.text === '「史官」被玩家拒斥过，不再给。'));
+
+    // 写得不对的都不受理：认不得的称号、没有称号却有由来、由来太长、不是文字、叙事写历代称号。
+    assert.deepEqual(settle(index, play(), { titles: { 称号: '神仙' } }).questions, EMPTY);
+    assert.deepEqual(settle(index, play(), { titles: { 称号由来: '平白无故' } }).questions, EMPTY);
+    assert.deepEqual(settle(index, wear(play(), PROPHET), { titles: { 称号由来: '长'.repeat(121) } }).questions, { ...EMPTY, ...PROPHET });
+    assert.deepEqual(settle(index, wear(play(), PROPHET), { titles: { 称号由来: 7, 称号: { 名: '史官' } } }).questions, { ...EMPTY, ...PROPHET });
+    assert.deepEqual(settle(index, play(), { titles: { 历代称号: ['神谕（部落）'] } }).questions, EMPTY);
+    assert.deepEqual(notes({ titles: { 称号: '神仙', 称号由来: '平白无故', 历代称号: ['神谕（部落）'] } }), [
+        '[reject] 历代称号由脚本记，叙事不能写。',
+        '[reject] 「神仙」不是一个称号：神谕、先知、影子、史官之一，或者空。',
+        '[reject] 没有称号，就没有称号由来。',
+    ]);
+    assert.deepEqual(notes({ titles: { 称号由来: 7, 拒斥的称号: '史官' } }), ['[reject] 拒斥的称号要写成数组。', '[reject] 称号由来要写成文字。']);
+
+    // 玩家的话里单独一行指令：要一顶。
+    assert.deepEqual(parseDirectives('我要那个名号。\n【科研台·称号】史官 \n再往下说'), [{ kind: '称号', ref: '史官' }]);
+    const claimed = settle(index, play(), { directives: '【科研台·称号】史官' });
+    assert.deepEqual(claimed.questions, { 称号: '史官', 称号由来: '', 拒斥的称号: [], 历代称号: [], changed: true });
+    assert.deepEqual(claimed.log.filter(line => line.text.startsWith('称号：')), [{ level: 'info', text: '称号：玩家要「史官」这个称号。' }]);
+    assert.deepEqual(claimed.state.科研.$操作, [], '这一条不进插件的收件箱');
+    // 要回拒斥过的那一顶：从名单里划掉。
+    assert.deepEqual(settle(index, refusing, { directives: '【科研台·称号】史官' }).questions,
+        { 称号: '史官', 称号由来: '', 拒斥的称号: [], 历代称号: [], changed: true });
+
+    // 不要了：称号摘掉，那一顶进拒斥的名单，旧的一顶进历代称号。
+    for (const word of ['无', '凡人', '没有']) {
+        assert.deepEqual(settle(index, wear(play(), PROPHET), { directives: `【科研台·称号】${word}` }).questions,
+            { 称号: '', 称号由来: '', 拒斥的称号: ['先知'], 历代称号: ['先知（定居）'], changed: true });
+    }
+    assert.deepEqual(settle(index, play(), { directives: '【科研台·称号】无' }).log, [{ level: 'info', text: '本来就没有称号。' }]);
+    assert.deepEqual(settle(index, play(), { directives: '【科研台·称号】无' }).questions, EMPTY);
+    assert.deepEqual(settle(index, play(), { directives: '【科研台·称号】神仙' }).questions, EMPTY);
+    assert.ok(settle(index, play(), { directives: '【科研台·称号】神仙' }).log.some(line => line.text === '「神仙」不是一个称号：神谕、先知、影子、史官之一，或者写“无”。'));
+
+    // 称号是轮回者与永生者的那条线：别的模式下叙事写、玩家要，都不受理。
+    const untitled = settle(index, play('逐代新人'), { titles: PROPHET, directives: '【科研台·称号】先知' });
+    assert.deepEqual(untitled.questions, EMPTY);
+    assert.deepEqual(untitled.log.map(line => [line.level, line.text]),
+        Array.from({ length: 2 }, () => ['reject', '这种扮演模式（逐代新人）没有称号：称号是轮回者与永生者的那条线。']));
+    assert.equal(settle(index, play('永生者'), { directives: '【科研台·称号】影子' }).questions.称号, '影子');
+
+    // 还没开局：没有称号这回事，返回里也不带这一支。
+    assert.equal(settle(index, seed(), { titles: PROPHET, directives: '【科研台·称号】先知' }).questions, undefined);
 });
 
 test('开局基线：部落及之后的主流时代，此前各个时代的节点都算掌握', () => {
@@ -418,7 +503,7 @@ test('给向导的表', () => {
     assert.equal(data.eras.length, 27, '能开局的二十七个时代；飞升不在其中');
     assert.equal(data.bloodlines.length, 12);
     assert.deepEqual(data.modes, ['轮回者', '永生者', '逐代新人', '血脉传人', '文明意志']);
-    assert.deepEqual(data.stances, ['神谕', '先知', '影子', '凡人', '史官']);
+    assert.deepEqual(data.titles, ['神谕', '先知', '影子', '史官'], '给向导的角色页列一遍；称号不在开局选');
     assert.deepEqual(data.focuses, ['尚武', '重商', '崇文', '求真', '虔信', '睦邻']);
     assert.deepEqual(data.focusDetails.find(item => item.name === '睦邻'), { name: '睦邻', lead: '外交', points: { 开放: 10, 稳定: 5 }, bonus: {} });
     assert.deepEqual(data.focusDetails.find(item => item.name === '尚武'), { name: '尚武', lead: '军事', points: { 军力: 10 }, bonus: { 生产力: 10 } });

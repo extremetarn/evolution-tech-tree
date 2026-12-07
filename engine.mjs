@@ -42,7 +42,7 @@ const BOUNDED_DEFAULT = { 稳定: 50, 开放: 50 };
 const LOG_LINES = 60;
 // 一次至多递交几颗芽。
 const SPROUT_BATCH = 2;
-const DIRECTIVE = /^【科研台·(立项|留芽|弃芽)】[ \t]*(\S+?)[ \t]*$/gm;
+const DIRECTIVE = /^【科研台·(立项|留芽|弃芽|称号)】[ \t]*(\S+?)[ \t]*$/gm;
 
 // ---------- 读取 ----------
 
@@ -667,10 +667,13 @@ export function settle(index, input, pass = {}) {
     }
     if (!st.科研.$令牌) st.科研.$令牌 = newToken();
     derive(index, st, era);
+    // 称号不在那三支里，另走一段：改得动的记进 questions，由调用处写回。
+    const questions = settleTitles({ ...input, 扮演者: actor ?? input?.扮演者 }, pass, note);
     if (round) st.科研.上轮 = { 完成: [], 事件: [] };
 
     for (const item of parseDirectives(pass.directives ?? '')) {
         if (item.kind === '立项') st.科研.申报.立项.push(item.ref);
+        else if (item.kind === '称号') continue;
         else st.科研.$操作.push({ 操作: item.kind, 芽: item.ref });
     }
     const fresh = new Set();
@@ -710,7 +713,91 @@ export function settle(index, input, pass = {}) {
     for (const project of Object.values(st.科研.在研)) delete project.新立;
     if (round) st.科研.$轮 += 1;
     st.科研.$日志 = log.slice(-LOG_LINES).map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
-    return { state: st, log, opening: actor };
+    return { state: st, log, opening: actor, questions };
+}
+
+// 称号：文明给玩家角色的称呼，空着就是凡人。两条来路都从这里过——叙事在变量更新里写（pass.titles：
+// 称号、称号由来、拒斥的称号），玩家在话里用一行指令定（【科研台·称号】史官，或者写“无”）。
+// 改得动的改，改不动的记下缘由。返回自我之问里与称号有关的四项；changed 说这一回有没有动过。
+function settleTitles(input, pass, note) {
+    const actor = plain(input?.扮演者);
+    const raw = isObject(actor.自我之问) ? actor.自我之问 : {};
+    const ask = {
+        称号: TITLES.includes(raw.称号) ? raw.称号 : '',
+        称号由来: str(raw.称号由来),
+        拒斥的称号: strings(raw.拒斥的称号).filter(name => TITLES.includes(name)),
+        历代称号: strings(raw.历代称号),
+    };
+    const before = JSON.stringify(ask);
+    const mode = str(actor.模式);
+    const era = str(input?.文明?.时代);
+    const refuses = name => ask.拒斥的称号.includes(name);
+    // 这种模式下没有称号这回事：记一笔，什么都不动。
+    const untitled = () => {
+        if (TITLED.includes(mode)) return false;
+        note(`这种扮演模式（${mode || '还没有'}）没有称号：称号是轮回者与永生者的那条线。`, 'reject');
+        return true;
+    };
+    // 戴上一顶新的：旧的那顶进历代称号。换了称号，旧的由来就不再说明新的这一顶，清掉——
+    // 新的由来同一回里写在称号后面。返回摘下的那一顶。
+    const wear = name => {
+        const old = ask.称号;
+        if (old === name) return old;
+        if (old) ask.历代称号.push(era ? `${old}（${era}）` : old);
+        ask.称号 = name;
+        ask.称号由来 = '';
+        return old;
+    };
+
+    const writes = isObject(pass.titles) ? pass.titles : {};
+    // 叙事写来的要是文字本身；别的样子（数字、对象）不替它猜。
+    const word = value => (typeof value === 'string' ? value.trim() : null);
+    if (Object.keys(writes).length && !untitled()) {
+        if ('历代称号' in writes) note('历代称号由脚本记，叙事不能写。', 'reject');
+        if ('拒斥的称号' in writes) {
+            // 叙事只能添：玩家拒斥过的称号，只有玩家自己能收回。
+            if (!Array.isArray(writes.拒斥的称号)) note('拒斥的称号要写成数组。', 'reject');
+            for (const name of strings(writes.拒斥的称号)) {
+                if (!TITLES.includes(name)) note(`拒斥的称号里有认不得的「${name}」。`, 'reject');
+                else if (!refuses(name)) ask.拒斥的称号.push(name);
+            }
+        }
+        if ('称号' in writes) {
+            const name = word(writes.称号);
+            if (name === null) note('称号要写成文字：神谕、先知、影子、史官之一，或者空。', 'reject');
+            else if (name && !TITLES.includes(name)) note(`「${name}」不是一个称号：神谕、先知、影子、史官之一，或者空。`, 'reject');
+            else if (name && refuses(name)) note(`「${name}」被玩家拒斥过，不再给。`, 'reject');
+            else if (name !== ask.称号) {
+                const old = wear(name);
+                note(name ? `称号：文明称你为「${name}」。` : `称号：「${old}」这顶称号没了。`, 'info');
+            }
+        }
+        if ('称号由来' in writes) {
+            const why = word(writes.称号由来);
+            if (why === null) note('称号由来要写成文字。', 'reject');
+            else if (why.length > 120) note('称号由来至多 120 个字。', 'reject');
+            else if (!ask.称号 && why) note('没有称号，就没有称号由来。', 'reject');
+            else ask.称号由来 = why;
+        }
+    }
+
+    for (const item of parseDirectives(pass.directives ?? '')) {
+        if (item.kind !== '称号' || untitled()) continue;
+        const wanted = ['无', '凡人', '没有'].includes(item.ref) ? '' : item.ref;
+        if (wanted && !TITLES.includes(wanted)) {
+            note(`「${wanted}」不是一个称号：神谕、先知、影子、史官之一，或者写“无”。`, 'reject');
+        } else if (!wanted && !ask.称号) {
+            note('本来就没有称号。', 'info');
+        } else {
+            const old = wear(wanted);
+            // 不要了的那顶记进拒斥的名单，以后不再给；要回来的那顶从名单里划掉。
+            if (!wanted) ask.拒斥的称号.push(old);
+            else ask.拒斥的称号 = ask.拒斥的称号.filter(name => name !== wanted);
+            note(wanted ? `称号：玩家要「${wanted}」这个称号。` : `称号：玩家不要「${old}」这个称号，以后也不再给。`, 'info');
+        }
+    }
+    ask.changed = JSON.stringify({ 称号: ask.称号, 称号由来: ask.称号由来, 拒斥的称号: ask.拒斥的称号, 历代称号: ask.历代称号 }) !== before;
+    return ask;
 }
 
 // ---------- 开局 ----------
@@ -731,7 +818,10 @@ export const OPENING = {
 const OPENING_LINE = /^【科研台·开局】(.*)$/m;
 
 const MODES = ['轮回者', '永生者', '逐代新人', '血脉传人', '文明意志'];
-const STANCES = ['神谕', '先知', '影子', '凡人', '史官'];
+// 称号跟着自我之问走：那是轮回者与永生者的主线。
+const TITLED = ['轮回者', '永生者'];
+// 文明能给玩家角色的称号。没有称号就是凡人：凡人不是一顶称号，是空着。
+export const TITLES = ['神谕', '先知', '影子', '史官'];
 const FOCUSES = ['尚武', '重商', '崇文', '求真', '虔信', '睦邻'];
 const DIETS = ['草食', '肉食', '杂食'];
 const SOCIALS = ['部落联盟', '城邦', '君主帝国', '封建', '神权', '共和', '财阀', '动员国家'];
@@ -934,7 +1024,8 @@ function historySeed(index, raw, type, subtype, label, taken, bad) {
 }
 
 // 扮演者那一支按模式填。四种个体模式各用自己那一支，其余留空。
-function actorOf(source, mode, person, statement, stance, lineage) {
+// 称号在开局时空着：它由叙事与玩家在故事里给（settleTitles），不在创建向导里选。
+function actorOf(source, mode, person, statement, lineage) {
     const actor = isObject(source) ? clone(source) : {};
     actor.模式 = mode;
     actor.当前 = {};
@@ -942,17 +1033,15 @@ function actorOf(source, mode, person, statement, stance, lineage) {
     actor.永生 ??= {};
     actor.血脉 ??= {};
     actor.历代 ??= {};
-    actor.自我之问 ??= {};
+    actor.自我之问 = { ...plain(actor.自我之问), 称号: '', 称号由来: '', 拒斥的称号: [], 历代称号: [] };
     if (mode === '文明意志') return actor;
     actor.当前 = { 姓名: person.姓名, 称谓: person.称谓, 身份: person.身份, 年龄: person.年龄, 特长: person.特长, 状态: '在世' };
     if (mode === '轮回者') {
         actor.轮回.世代 = 1;
         actor.自我之问.自我陈述 = statement;
-        actor.自我之问.位格 = stance;
     } else if (mode === '永生者') {
         actor.永生 = { ...plain(actor.永生), 本名: person.姓名, 现用名: person.姓名, 隐退次数: 0 };
         actor.自我之问.自我陈述 = statement;
-        actor.自我之问.位格 = stance;
     } else if (mode === '血脉传人') {
         actor.血脉 = { ...plain(actor.血脉), 姓氏: lineage.family, 家训: lineage.motto, 世代: 1 };
     }
@@ -969,7 +1058,8 @@ function actorOf(source, mode, person, statement, stance, lineage) {
 //   race     起源环境 origin、食性 diet、名字 name、描述 desc、种族模板 template、挑中的部件 parts、
 //            定种时挑定的样貌 look、过往履历 philosophy / craft / custom
 //   civ      文明名 name、家园名 home、起始侧重 focus、过往的几件事 record（部落及之后才有）
-//   actor    角色档案，与轮回者、永生者的自我陈述 statement、位格 stance，血脉传人的姓氏与家训 lineage
+//   actor    角色档案，与轮回者、永生者的自我陈述 statement，血脉传人的姓氏与家训 lineage。
+//            开局数据里带着的位格（stance）不认：称号不在开局定。
 // 校验不过的毛病一条条记在 errors 里，fields 是每一条对应的那一栏（向导据此指回要改的那一页），变量树不动。
 export function opening(index, input, choices) {
     const st = normalize(input);
@@ -1070,10 +1160,8 @@ export function opening(index, input, choices) {
         if (person[key].length > 40) bad('actor.profile', `角色档案的「${key}」至多 40 个字。`);
     }
     const statement = str(actor.statement).trim();
-    const stance = str(actor.stance).trim();
     const lineage = { family: str(actor.lineage?.family).trim(), motto: str(actor.lineage?.motto).trim() };
     if (statement.length > 120) bad('actor.statement', '自我陈述至多 120 个字。');
-    if (stance && !STANCES.includes(stance)) bad('actor.stance', '位格是五种里的一种。');
     if (lineage.family.length > 24 || lineage.motto.length > 60) bad('actor.lineage', '姓氏至多 24 个字，家训至多 60 个字。');
     if (mode === '轮回者' && (!person.姓名 || !statement || !person.身份)) bad('actor', '轮回者要有名字、第一句自我陈述，和第一世的出身。');
     if (mode === '永生者' && (!person.姓名 || !statement)) bad('actor', '永生者要有名字和第一句自我陈述。');
@@ -1154,7 +1242,7 @@ export function opening(index, input, choices) {
         resources: { ...st.文明.资源 }, bonus: { ...st.文明.修正 },
         research: { count: st.科研.可立项.length, sample: st.科研.可立项.slice(0, 8).map(item => item.名称) },
     };
-    return { errors, fields, state: st, actor: actorOf(input.扮演者, mode, person, statement, stance, lineage), facts };
+    return { errors, fields, state: st, actor: actorOf(input.扮演者, mode, person, statement, lineage), facts };
 }
 
 // 哲学挂在哪一件部件下面：挑中的部件里，最打眼的那条线的头一阶。
@@ -1190,7 +1278,9 @@ export function openingData(index) {
         version: OPENING.version,
         points: num(OPENING.points),
         discount: num(OPENING.discount),
-        modes: MODES, stances: STANCES, focuses: FOCUSES, diets: DIETS, socials: SOCIALS,
+        modes: MODES, focuses: FOCUSES, diets: DIETS, socials: SOCIALS,
+        // 称号不在开局选；向导的角色页只把它列出来告诉玩家有这回事。
+        titles: [...TITLES],
         focusDetails: FOCUSES.map(name => {
             const { lead, bonus, ...points } = FOCUS_EFFECTS[name];
             return { name, lead, points: { ...points }, bonus: { ...bonus } };
