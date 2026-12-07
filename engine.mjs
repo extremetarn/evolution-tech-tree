@@ -10,8 +10,10 @@
 // - 结算只看“当前的变量树＋这一回的申报与指令”，不另记历史：同一条消息重放、重生成、切换 swipe，结果都一样。
 // - 开局也是一条指令：创建向导落笔时把玩家的一份数据写进第一句话，结算时照它落笔。开局基线、捏种族的校验
 //   与落笔都在这里算，向导落笔前的预览走的是同一段。
+// - 工坊分支是玩家往树上挂的东西，存在变量树的 科研.$工坊 里，结算时并进索引（indexCatalog 的第二个参数）。
+//   增删它只听玩家话里的一行指令（applyWorkshop），叙事写不进；树上原有的出路、开局基线、阶位都不把它算进去，新芽也不往它上面挂。
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 // 初稿数值，联调时校准。
 export const RULES = {
@@ -43,6 +45,7 @@ const LOG_LINES = 60;
 // 一次至多递交几颗芽。
 const SPROUT_BATCH = 2;
 const DIRECTIVE = /^【科研台·(立项|留芽|弃芽|称号)】[ \t]*(\S+?)[ \t]*$/gm;
+const WORKSHOP_DIRECTIVE = /^【科研台·工坊】[ \t]*(启用|停用)[ \t]+([a-z0-9]{12})[ \t]*$/gm;
 
 // ---------- 读取 ----------
 
@@ -81,10 +84,143 @@ const byKey = (items, key) => new Map((items ?? []).map(item => [item[key], item
 
 const at = (tree, path) => path.reduce((node, key) => (node === null || node === undefined ? undefined : node[key]), tree);
 
+// ---------- 工坊 ----------
+
+// 工坊分支挂在变量树的 科研.$工坊 下：{ 分支编号: { 名, 版本, 作者, 类型, 简介, 说明, 条目, 节点: [行] } }。
+// 行与卡内目录的行同一个写法，编号换成 ws-分支编号-节点编号，分支编号是 12 位小写字母数字。
+// 它是跟着每一局存的数据，每一回结算都要读：启用的分支、节点与整份清单的大小都有上限。
+const WORKSHOP_ID = /^[a-z0-9]{12}$/;
+const WORKSHOP_PREFIX = 'ws-';
+export const WORKSHOP = { branches: 12, nodes: 240, size: 400000 };
+
+// 工坊分支里的一行合不合形状。
+const rowOk = row => Array.isArray(row) && row.length === 8
+    && typeof row[0] === 'string' && typeof row[1] === 'string' && typeof row[2] === 'string' && typeof row[3] === 'string'
+    && (row[4] === null || Number.isInteger(row[4])) && typeof row[5] === 'number' && Number.isFinite(row[5]) && row[5] > 0
+    && Array.isArray(row[6]) && row[6].every(group => Array.isArray(group) && group.every(member => typeof member === 'string'))
+    && isObject(row[7]) && row[7].o === 'workshop';
+
+// 一份工坊清单逐支核对，返回 [编号, 分支, 留下的行]：不合格的分支不收，分支里编号对不上、形状不对的行不收。
+function branchesOf(value) {
+    const out = [];
+    if (!isObject(value)) return out;
+    for (const [id, branch] of Object.entries(value)) {
+        if (!WORKSHOP_ID.test(id) || !isObject(branch) || typeof branch.名 !== 'string' || branch.名.length > 24
+            || !Number.isInteger(branch.版本) || branch.版本 < 1 || typeof branch.作者 !== 'string' || branch.作者.length > 24
+            || typeof branch.类型 !== 'string' || !Array.isArray(branch.节点)) continue;
+        const prefix = WORKSHOP_PREFIX + id + '-';
+        out.push([id, branch, branch.节点.filter(row => rowOk(row) && row[0].startsWith(prefix))]);
+    }
+    return out;
+}
+
+// 解锁出来的东西在行末那一包里的写法：[名字, 别名, 详解]。
+const unlockedOf = list => (Array.isArray(list) ? list : [])
+    .filter(item => Array.isArray(item) && typeof item[0] === 'string' && item[0] && typeof item[2] === 'string')
+    .map(item => ({ name: item[0], aliases: strings(item[1]), text: item[2] }));
+
+// 行末的那一包只留规定的几样，文字是文字、数字是数字。目录那一包的单字母键各有各的意思（b 是提升条件、
+// d 是派生来源、k 是外观槽），工坊自己的几样收在 ws 里，只有效果 e 与目录同一个意思。
+//   w 分支编号、k 类别、b 小类、a 别名、t 释义、x 自定义的档案正文、d 解锁出来的东西
+const bagOf = (bag, id) => {
+    const ws = isObject(bag.ws) ? bag.ws : {};
+    return {
+        o: 'workshop',
+        e: Object.fromEntries(Object.entries(isObject(bag.e) ? bag.e : {}).filter(([, value]) => typeof value === 'number' && Number.isFinite(value)).slice(0, 4)),
+        ws: {
+            w: id, k: str(ws.k), b: str(ws.b),
+            a: strings(ws.a).map(item => item.slice(0, 24)).slice(0, 4),
+            t: str(ws.t).slice(0, 200), x: str(ws.x).slice(0, 1000),
+            d: unlockedOf(ws.d).slice(0, 8).map(thing => [thing.name.slice(0, 24), thing.aliases.map(alias => alias.slice(0, 24)).slice(0, 3), thing.text.slice(0, 700)]),
+        },
+    };
+};
+
+// 分支自己带的几样：一句话简介、长说明、自带的条目（写到哪些词时带进来、带进来什么）。
+const loreOf = branch => ({
+    简介: str(branch.简介).slice(0, 200),
+    说明: str(branch.说明).slice(0, 1600),
+    条目: (Array.isArray(branch.条目) ? branch.条目 : []).filter(isObject).slice(0, 8).map(item => ({
+        键: strings(item.键).map(key => key.slice(0, 24)).slice(0, 6),
+        文: str(item.文).slice(0, 700),
+    })).filter(item => item.键.length && item.文),
+});
+
+// 变量树里的工坊清单规范成规定的样子。超出的部分从后面起不要：一支分支都没有节点时也不留。
+export function workshopOf(value) {
+    const out = {};
+    let count = 0;
+    for (const [id, branch, rows] of branchesOf(value)) {
+        if (Object.keys(out).length >= WORKSHOP.branches) break;
+        const kept = rows.slice(0, WORKSHOP.nodes - count).map(row => [row[0], row[1], row[2], row[3], null, row[5], row[6].map(group => [...group]), bagOf(row[7], id)]);
+        count += kept.length;
+        if (!kept.length) continue;
+        out[id] = { 名: branch.名, 版本: branch.版本, 作者: branch.作者, 类型: branch.类型, ...loreOf(branch), 节点: kept };
+        if (JSON.stringify(out).length > WORKSHOP.size) {
+            delete out[id];
+            break;
+        }
+    }
+    return out;
+}
+
+// 两个值是不是一模一样：键的先后不算。
+const sorted = (_key, value) => (isObject(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+const same = (first, second) => JSON.stringify(first, sorted) === JSON.stringify(second, sorted);
+
+// 插件写来的一份工坊清单收不收：规范化之后一样不少、一样不改才算合格——哪一支、哪一行、哪一段文字
+// 只要在规范化时被丢掉或截短，就是写得不对。上限也在这里一并守住。
+export function workshopOk(value) {
+    return isObject(value) && same(workshopOf(value), value);
+}
+
+// 一份变量树里启用的工坊节点行，交给 indexCatalog 排在目录后面。
+export function workshopRows(input) {
+    return Object.values(workshopOf(input?.科研?.$工坊)).flatMap(branch => branch.节点);
+}
+
+// 玩家的话里关于工坊分支的指令，一行一条：【科研台·工坊】启用 <分支编号>、【科研台·工坊】停用 <分支编号>。
+// 插件启用或停用一支时填进输入框，玩家原样发出；增删这一局启用的分支在 applyWorkshop。
+export function parseWorkshop(text) {
+    const out = [];
+    for (const match of str(text).matchAll(WORKSHOP_DIRECTIVE)) out.push({ op: match[1], id: match[2] });
+    return out;
+}
+
+export const workshopDirective = (op, id) => `【科研台·工坊】${op} ${id}`;
+
+// 照玩家话里的指令算出这一局启用的分支：从 input.科研.$工坊 出发，增删之后的那一份，连同记下的几笔。
+// known 是这段会话存下来的分支内容（分支编号 → 清单里的那一份）：插件启用一支时存进会话的元数据，指令被受理时照编号取内容。
+// 指令进了聊天记录，往后重演到这里，这一步照样成立。取不到内容的、这一局装不下的，记一笔、不受理。
+// 记下的几笔由调用处放进这一回的结算记录。
+export function applyWorkshop(input, ops, known = {}) {
+    const notes = [];
+    const list = workshopOf(input?.科研?.$工坊);
+    for (const { op, id } of Array.isArray(ops) ? ops : []) {
+        if (op === '停用') {
+            if (!(id in list)) continue;
+            notes.push({ level: 'info', text: `工坊：停用「${list[id].名}」。` });
+            delete list[id];
+            continue;
+        }
+        const kept = workshopOf({ [id]: known?.[id] })[id];
+        if (!kept) {
+            notes.push({ level: 'reject', text: `工坊分支「${id}」未受理：这段会话里没有存下它的内容，到创意工坊里重新启用。` });
+        } else if (!workshopOk({ ...list, [id]: kept })) {
+            notes.push({ level: 'reject', text: `工坊分支「${kept.名}」未受理：这一局的工坊分支已经满了（至多 ${WORKSHOP.branches} 支、${WORKSHOP.nodes} 个节点、${WORKSHOP.size / 10000} 万字）。` });
+        } else {
+            notes.push({ level: 'info', text: `工坊：启用「${kept.名}」（第 ${kept.版本} 版，${kept.节点.length} 个节点）。` });
+            list[id] = kept;
+        }
+    }
+    return { list: workshopOf(list), notes };
+}
+
 // ---------- 目录 ----------
 
 // 卡内目录建成索引：节点按 ID、名称找得到，时代、泳道、词条各成一张表。
-export function indexCatalog(catalog) {
+// workshop 是这一局启用的工坊节点行（workshopRows），排在目录后面；编号撞上目录里已有的不收。
+export function indexCatalog(catalog, workshop = []) {
     if (!isObject(catalog) || catalog.schema !== 2 || !Array.isArray(catalog.nodes) || !Array.isArray(catalog.eras)) {
         throw new Error('目录的格式不受支持（需要 schema 2）。');
     }
@@ -93,10 +229,15 @@ export function indexCatalog(catalog) {
     const byId = new Map();
     const byName = new Map();
     const tiered = new Map();
-    for (const row of catalog.nodes) {
+    const own = catalog.nodes;
+    const rows = [...own, ...list(workshop).filter(rowOk)];
+    rows.forEach((row, position) => {
         const [id, name, era, field, tier, cost, requires, bag] = row;
+        if (byId.has(id)) {
+            if (position >= own.length) return;
+            throw new Error(`节点 ID 重复：${id}`);
+        }
         const extra = isObject(bag) ? bag : {};
-        if (byId.has(id)) throw new Error(`节点 ID 重复：${id}`);
         const lane = plain(lanes[field]);
         const node = {
             id, name, era, field, position: nodes.length,
@@ -115,6 +256,14 @@ export function indexCatalog(catalog) {
             laneName: lane.name ?? field,
             meter: lane.meter ?? '',
         };
+        if (extra.o === 'workshop') {
+            // 出自工坊的行：所属的分支、类别与小类、别名、释义、自定义的档案正文、解锁出来的东西，都记在那一包的 ws 里。
+            const ws = isObject(extra.ws) ? extra.ws : {};
+            Object.assign(node, {
+                workshop: true, branch: str(ws.w), category: str(ws.k), subtype: str(ws.b),
+                summary: str(ws.t), entry: str(ws.x), aliases: strings(ws.a), unlock: unlockedOf(ws.d),
+            });
+        }
         nodes.push(node);
         byId.set(id, node);
         if (!byName.has(name)) byName.set(name, node);
@@ -123,7 +272,7 @@ export function indexCatalog(catalog) {
             if (!tiered.has(key)) tiered.set(key, []);
             tiered.get(key).push(id);
         }
-    }
+    });
     const sprout = plain(catalog.vocabulary?.sprout);
     return {
         catalog,
@@ -178,6 +327,8 @@ export function normalize(input) {
         阶段: ['待研', '在研', '长成'].includes(item?.阶段) ? item.阶段 : '待研', 花费: num(item?.花费),
     }]));
     for (const key of ['$已掌握', '$遗存', '$失传', '$来路']) 科研[key] = strings(科研[key]);
+    // 工坊分支是插件写进来的，这里只认：写得不成样子的条目与行不收，不让一支坏分支挡住整局。
+    科研.$工坊 = workshopOf(科研.$工坊);
     科研.$操作 = list(科研.$操作).filter(isObject).map(item => ({ ...item }));
     科研.$日志 = strings(科研.$日志);
     科研.$轮 = num(科研.$轮);
@@ -286,7 +437,8 @@ function leading(st) {
 function exits(index, st, era, mastered) {
     if (!era) return [];
     const fielded = era.count_fields ?? era.scope ?? [];
-    const own = index.nodes.filter(node => node.era === era.id && fielded.includes(node.field));
+    // 工坊里挂上来的不算在这个时代原本的家底里：出路照树上的规定亮。
+    const own = index.nodes.filter(node => node.era === era.id && fielded.includes(node.field) && !node.workshop);
     const done = own.filter(node => mastered.has(node.id)).length;
     const kept = Object.values(st.科研.$新枝).filter(grown => grown.时代 === era.id).length;
     const top = leading(st);
@@ -501,7 +653,8 @@ function sproutEffects(index, scope, raw) {
 // 父节点的类型要对得上。部落及之前，任何种子都能挂；之后科技挂科技类、思想挂市政类、部件挂部件或种子。
 function parentFits(node, grown, type, seedEra) {
     if (grown) return grown.类型 === TYPE_NAMES[type] || (type === 'part' && (seedEra || grown.类型 === '部件'));
-    if (!node) return false;
+    // 工坊里挂上来的不往上长芽：这一局的新枝只长在树上的东西与更早的新枝上面。
+    if (!node || node.workshop) return false;
     if (node.seed && (seedEra || type === 'part')) return true;
     if (type === 'part') return node.part;
     return (type === 'tech' ? TECH_LANES : THOUGHT_LANES).includes(node.field);
@@ -622,6 +775,25 @@ function derive(index, st, era) {
     st.文明.出路 = exits(index, st, era, mastered).filter(exit => exit.lit).map(exit => ({ 去向: exit.name, 类型: EXIT_NAMES[exit.kind] ?? exit.kind }));
 }
 
+// 树上已经没有的工坊节点不算数：一支分支停用之后，它那些掌握了、在研的东西跟着走，不在修正与可立项里留着。
+// 树上原有的编号不动——换了版本的卡打开旧局时，认不出的编号留着，等认得它的那一版回来。
+function prune(index, st, note) {
+    const known = id => index.byId.has(id) || id in st.科研.$新枝;
+    let lost = 0;
+    for (const key of ['$已掌握', '$遗存', '$失传']) {
+        const kept = st.科研[key].filter(id => !id.startsWith(WORKSHOP_PREFIX) || known(id));
+        lost += st.科研[key].length - kept.length;
+        st.科研[key] = kept;
+    }
+    for (const id of Object.keys(st.科研.在研)) {
+        if (id.startsWith(WORKSHOP_PREFIX) && !known(id)) {
+            delete st.科研.在研[id];
+            lost++;
+        }
+    }
+    if (lost) note(`有 ${lost} 件东西已经不在树上了（停用的工坊分支），从这一局里移除。`, 'info');
+}
+
 function clamp(st) {
     for (const [key, [low, high]] of Object.entries(BOUNDED)) st.文明[key] = Math.min(high, Math.max(low, num(st.文明[key], low)));
     for (const name of Object.keys(st.文明.时代倾向)) st.文明.时代倾向[name] = Math.max(0, num(st.文明.时代倾向[name]));
@@ -632,7 +804,8 @@ function clamp(st) {
 // 玩家的话里带着开局指令、而这一局还没开局时，先照指令落笔，再往下结算；opening 是落笔时写好的扮演者。
 export function settle(index, input, pass = {}) {
     const st = normalize(input);
-    const log = [];
+    // 调用处先办下的几笔（工坊的指令）排在最前面。
+    const log = Array.isArray(pass.notes) ? [...pass.notes] : [];
     const note = (text, level) => {
         log.push({ level, text });
         return text;
@@ -666,6 +839,7 @@ export function settle(index, input, pass = {}) {
         return { state: st, log, opening: null };
     }
     if (!st.科研.$令牌) st.科研.$令牌 = newToken();
+    prune(index, st, note);
     derive(index, st, era);
     // 称号不在那三支里，另走一段：改得动的记进 questions，由调用处写回。
     const questions = settleTitles({ ...input, 扮演者: actor ?? input?.扮演者 }, pass, note);
@@ -913,7 +1087,7 @@ function withoutBranch(index, ids, roots) {
 function reachOf(index, era) {
     const line = mainline(index, era).map(item => item.id);
     if (!line.includes(era.id)) line.push(era.id);
-    const nodes = index.nodes.filter(node => line.includes(node.era) && !UNREACHED.has(node.role) && !node.part);
+    const nodes = index.nodes.filter(node => line.includes(node.era) && !UNREACHED.has(node.role) && !node.part && !node.workshop);
     const fork = index.eras.get((era.from ?? [])[0])?.exits?.find(exit => exit.to === era.id);
     return withoutBranch(index, nodes.map(node => node.id), fork?.when?.not ?? []);
 }
@@ -932,7 +1106,7 @@ function crashEra(index, era) {
 function openingBase(index, era) {
     const crash = era.kind === 'wasteland' ? crashEra(index, era) : null;
     const reached = reachOf(index, crash ?? era);
-    const own = new Set(index.nodes.filter(node => node.era === (crash ?? era).id && !UNREACHED.has(node.role)).map(node => node.id));
+    const own = new Set(index.nodes.filter(node => node.era === (crash ?? era).id && !UNREACHED.has(node.role) && !node.workshop).map(node => node.id));
     const relics = new Set((era.relics ?? []).filter(id => reached.has(id)));
     const lost = new Set([...own].filter(id => !relics.has(id)));
     const kept = crash ? new Set([...reached].filter(id => !own.has(id) && !relics.has(id))) : withoutBranch(index, [...reached], [...own]);

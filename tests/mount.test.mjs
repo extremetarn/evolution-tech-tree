@@ -275,4 +275,67 @@ test('入口', async t => {
         assert.equal(app.books.size, 1);
         assert.ok(!app.books.has(bookName(OTHER)));
     });
+
+    await t.test('启用工坊分支之后扫描世界书：档案、详解与自带条目写进知识书，这一回就带上；停用就撤', async () => {
+        // 回到这张卡的会话。
+        app.context.chatId = 'chat-1';
+        app.context.characters[1].data = { extensions: { tavern_helper: { scripts: [SCRIPT] } } };
+        await app.fire('chatChanged');
+
+        const read = async name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
+        const engine = await import('../engine.mjs');
+        const { branchState, checkBranch, contractOf } = await import('../branch.mjs');
+        const catalog = await read('catalog.json');
+        const contract = contractOf(catalog, await read('tech-tree.json'));
+        const ID = 'a1b2c3d4e5f6';
+        const pkg = {
+            format: 'jinhua-branch', schema: 1,
+            meta: { name: '试用分支', summary: '一句话简介。', author: '某作者' },
+            lore: [{ keys: ['试用窑'], text: '这一带的窑都是这么烧的。' }],
+            nodes: [{
+                id: 'kiln', name: '试用窑', type: 'tech', era: 'settled', lane: 'TECH', cost: 300, requires: [], effects: { 生产力: '小' }, summary: '烧得更匀。',
+                unlock: [{ name: '匀火砖', text: '烧得匀的砖，砌窑最好。' }],
+            }],
+        };
+        const list = { [ID]: branchState(ID, 2, checkBranch(pkg, contract)) };
+        const cards = await (async () => {
+            const card = name => JSON.parse(readFileSync(new URL('../../02-开场白与向导/' + name, import.meta.url), 'utf8'));
+            return engine.settle(engine.indexCatalog(catalog), card('初始变量.json'), { directives: engine.openDirective(card('开局样例.json')) }).state;
+        })();
+        const withBranch = engine.settle(engine.indexCatalog(catalog, list[ID].节点), { ...cards, 科研: { ...cards.科研, $工坊: list } }, {}).state;
+        const scan = chatLore => ({ chatLore, characterLore: [], globalLore: [], personaLore: [] });
+        const flags = entries => Object.values(entries).map(entry => entry.jinhuaWorkshop ?? entry.jinhuaResident ?? entry.comment);
+
+        globalThis.Mvu = { getMvuData: () => ({ stat_data: structuredClone(withBranch) }) };
+        const sources = scan([]);
+        await app.fire('worldInfoEntriesLoaded', sources);
+        // 这一回扫描里就带着：三条常驻，工坊的档案、详解与自带条目各一条。
+        assert.deepEqual(flags(sources.chatLore), ['当前科研', '种族与文化', '工坊分支', `档案·ws-${ID}-kiln`, `详情·ws-${ID}-kiln·0`, `自带·${ID}·0`]);
+        const entries = Object.values(app.books.get(app.name).entries);
+        assert.deepEqual(flags(entries), ['当前科研', '种族与文化', '工坊分支', `档案·ws-${ID}-kiln`, `详情·ws-${ID}-kiln·0`, `自带·${ID}·0`, '玩家自己写的']);
+        const [archive, detail, own] = ['档案', '详情', '自带'].map(kind => entries.find(entry => String(entry.jinhuaWorkshop).startsWith(kind + '·')));
+        assert.match(archive.content, new RegExp(`^<workshop_archive>\\n【工坊档案 试用分支｜试用窑〔ws-${ID}-kiln〕】\\n释义：烧得更匀。`));
+        assert.match(archive.content, /解锁：匀火砖\n<\/workshop_archive>$/);
+        assert.match(detail.content, /^<detail>\n【详情档案 工坊·试用分支｜匀火砖】\n文明 · 定居。\n烧得匀的砖，砌窑最好。\n解锁自｜试用窑〔ws-a1b2c3d4e5f6-kiln〕。\n<\/detail>$/);
+        assert.equal(own.content, '<detail>\n【工坊条目 试用分支】\n这一带的窑都是这么烧的。\n</detail>');
+        // 工坊条目都是绿灯：只看主关键词，开关与树上的档案条目一致。
+        for (const [entry, keys, order, depth] of [[archive, [`/(?<![A-Za-z0-9_])ws-${ID}-kiln(?![A-Za-z0-9_])/i`, '试用窑'], 100, 1], [detail, ['匀火砖'], 5, 2], [own, ['试用窑'], 6, 2]]) {
+            assert.deepEqual([entry.key, entry.order, entry.scanDepth], [keys, order, depth], entry.comment);
+            assert.ok(!entry.constant && !entry.selective && !entry.caseSensitive && !entry.matchWholeWords && !entry.disable, entry.comment);
+        }
+        assert.match(entries.find(entry => entry.jinhuaResident === '工坊分支').content, /^【工坊分支】/);
+
+        // 再扫一回：带着上一回的条目，书不动。
+        const before = app.saves.edits;
+        const again = scan([...sources.chatLore]);
+        await app.fire('worldInfoEntriesLoaded', again);
+        assert.equal(again.chatLore.length, 6);
+        assert.equal(app.saves.edits, before);
+
+        // 停用：工坊的条目从书里撤掉，玩家自己写的原样留着。
+        globalThis.Mvu = { getMvuData: () => ({ stat_data: structuredClone(cards) }) };
+        const cleared = scan([...again.chatLore]);
+        await app.fire('worldInfoEntriesLoaded', cleared);
+        assert.deepEqual(flags(app.books.get(app.name).entries), ['当前科研', '种族与文化', '玩家自己写的']);
+    });
 });

@@ -4,6 +4,8 @@
 // 右边是选中节点的档案，下面是新芽托盘与结算记录。每次都从最新快照整体重算，盘上不存任何进度。
 // 打开的不是这张卡，或者故事还没从创建向导里落笔，面板上只有一颗种子。
 //
+// 标题栏里在「时代盘」与「创意工坊」之间切换；创意工坊的界面在 shop.mjs，启用的分支的节点由这里画上盘。
+//
 //   点亮   读最新快照 → 规则引擎算出各节点的状态 → 重画
 //   立项   经 MVU 写进快照，再把指令填进输入框，由玩家随下一句发出
 //   留芽   同上，走的是只有玩家能用的操作通道
@@ -13,18 +15,20 @@
 import * as Engine from './engine.mjs';
 import { STATUS_NAMES, eraBoard } from './era.mjs';
 import { createEraGraph } from './era-graph.mjs';
-import { cardBuild } from './catalog.mjs';
+import { cardBuild, indexFor } from './catalog.mjs';
 import { appendDirective } from './mvu-link.mjs';
 import { changeText, effectText } from './resident.mjs';
+import { createShop } from './shop.mjs';
 
 const TAG = '进化科研台';
 const LOG_LINES = 14;
 
-export function createEraBoard({ link, getContext, element, button, loadData, power, toast }) {
+export function createEraBoard({ link, getContext, element, button, loadData, power, toast, workshop }) {
     let dialog;
     let graph;
     let index;
     let details;
+    let data;
     let checked = '';
     let model = null;
     let selected = '';
@@ -32,6 +36,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
     let noteTimer;
     let openingButton;
     let elements;
+    // 面板上正开着哪一块：时代盘，或者创意工坊。这一局开没开局决定时代盘画盘还是画种子。
+    let active = 'board';
+    let seeded = false;
+    let shop = null;
 
     // keep 为真的提示是给玩家看的操作结果，重读快照时不冲掉。
     function notice(text, duration = 6000, keep = false) {
@@ -117,9 +125,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
     function renderBoardbar() {
         const learned = model.nodes.filter(item => item.status === 'learned').length;
         const grown = model.nodes.filter(item => item.kind === 'grown').length;
+        const extra = model.nodes.filter(item => item.workshop).length;
         elements.boardName.replaceChildren(
             element('strong', model.era.name),
-            element('span', `盘上 ${model.nodes.length} 件 · 已掌握 ${learned} · 新枝 ${grown}`),
+            element('span', `盘上 ${model.nodes.length} 件 · 已掌握 ${learned} · 新枝 ${grown}${extra ? ` · 工坊 ${extra}` : ''}`),
         );
     }
 
@@ -175,16 +184,28 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             return;
         }
         const node = index.byId.get(item.ref ?? item.id);
-        const dossier = model.detail(item.id);
-        title.replaceChildren(
-            element('div', [node.laneName, model.era.name, node.id].filter(Boolean).join(' · '), 'jh-detail-type'),
-            element('h2', node.name),
-            element('span', item.kind === 'context' ? '来路' : STATUS_NAMES[item.status], 'jh-status is-' + item.status),
-        );
-        hint(host, dossier?.summary ?? '没有档案文字。');
-        if (item.kind === 'context') {
-            hint(host, '这件是更早的时代留下的。' + (known.has(node.id) ? '已经掌握。' : ''));
-            return;
+        if (node.workshop) {
+            // 工坊分支挂上来的：档案文字是分支自己带的（释义、别名、自定义正文、解锁出来的东西），不在全树里。
+            const branch = tree.科研.$工坊[node.branch];
+            title.replaceChildren(
+                element('div', ['工坊', branch?.名, node.subtype, model.era.name].filter(Boolean).join(' · '), 'jh-detail-type'),
+                element('h2', node.name),
+                element('span', STATUS_NAMES[item.status], 'jh-status is-' + item.status),
+            );
+            hint(host, node.summary || '这一支分支没有给这件东西写释义。');
+            if (node.aliases.length) hint(section(host, '别名'), node.aliases.join('、'));
+        } else {
+            const dossier = model.detail(item.id);
+            title.replaceChildren(
+                element('div', [node.laneName, model.era.name, node.id].filter(Boolean).join(' · '), 'jh-detail-type'),
+                element('h2', node.name),
+                element('span', item.kind === 'context' ? '来路' : STATUS_NAMES[item.status], 'jh-status is-' + item.status),
+            );
+            hint(host, dossier?.summary ?? '没有档案文字。');
+            if (item.kind === 'context') {
+                hint(host, '这件是更早的时代留下的。' + (known.has(node.id) ? '已经掌握。' : ''));
+                return;
+            }
         }
         if (node.requires.length || node.conditions.length) {
             const needs = section(host, '前置与条件');
@@ -194,8 +215,14 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         if (node.boost) hint(section(host, '提升'), node.boost);
         const effects = effectText(node.effects, index);
         if (effects) hint(section(host, '效果'), effects);
-        if (dossier?.unlock) hint(section(host, '解锁'), dossier.unlock);
-        hint(section(host, '研究量'), `${node.cost ?? '—'}，按每轮的「${node.meter || '科研产出'}」累计`);
+        if (node.workshop) {
+            if (node.unlock.length) {
+                const things = section(host, '解锁');
+                for (const thing of node.unlock) hint(things, `${thing.name}${thing.aliases.length ? '（又叫 ' + thing.aliases.join('、') + '）' : ''}：${thing.text}`);
+            }
+            if (node.entry) hint(section(host, '档案正文'), node.entry);
+        } else if (model.detail(item.id)?.unlock) hint(section(host, '解锁'), model.detail(item.id).unlock);
+        hint(section(host, node.category === 'part' ? '进化点' : '研究量'), `${node.cost ?? '—'}，按每轮的「${node.meter || '科研产出'}」累计`);
         const project = tree.科研.在研[item.id];
         if (project) {
             hint(host, `在研：${Math.round(project.进度)} / ${project.花费}${project.已提升 ? '，已经提升过' : ''}`);
@@ -263,17 +290,26 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         const focused = elements.inspector.contains(document.activeElement) ? document.activeElement.dataset.focusKey : '';
         renderStatus();
         renderBoardbar();
-        graph.draw(model, selected);
+        // 图面藏着的时候不画：空容器里摆不下，回到时代盘时重读一遍再画。
+        if (active === 'board') graph.draw(model, selected);
         renderInspector();
         renderTray();
         renderLog();
         if (focused) elements.inspector.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
 
+    // 时代盘还是种子，照「正开着哪一块」与「开没开局」摆出来。
+    function layout() {
+        const board = active === 'board';
+        elements.shell.hidden = !board || !seeded;
+        elements.seed.hidden = !board || seeded;
+        elements.views.board.setAttribute('aria-controls', seeded ? 'jh-shell' : 'jh-seed');
+    }
+
     // 只画一颗种子：打开的不是这张卡，或者故事还没从创建向导里落笔。
     function showSeed(quiet = true) {
-        elements.shell.hidden = true;
-        elements.seed.hidden = false;
+        seeded = false;
+        layout();
         if (quiet) elements.alert.hidden = true;
     }
 
@@ -281,15 +317,20 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         if (!dialog?.open) return;
         clearTimeout(noteTimer);
         const snapshot = link.read();
+        const statData = snapshot?.data.stat_data;
+        // 这一局启用了工坊分支时，索引里带上它们的节点；没有启用就用自带的那一份。
+        index = data && statData && Engine.workshopRows(statData).length ? indexFor(Engine, data, statData) : data?.index ?? index;
         const story = snapshot && index ? eraBoard(index, details, snapshot.data.stat_data) : null;
         if (!story?.era) {
             // 时代写着、却认不得：是卡与插件的数据对不上，不是还没开局。
             const named = story && (story.tree.科研.$时代 || story.tree.文明.时代);
             if (named) notice(`认不出这一局的时代（${named}）：请确认卡与插件是配套的版本。`, 0, true);
-            return showSeed(!named);
+            showSeed(!named);
+            shop?.update({ ready: false, tree: story?.tree ?? null });
+            return;
         }
-        elements.seed.hidden = true;
-        elements.shell.hidden = false;
+        seeded = true;
+        layout();
         model = { ...snapshot, ...story };
         try {
             paint();
@@ -299,6 +340,42 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             return;
         }
         if (elements.alert.dataset.keep !== 'true') elements.alert.hidden = true;
+        shop?.update({ ready: true, tree: model.tree });
+    }
+
+    // 标题栏上换一块：时代盘，或者创意工坊。工坊的界面头一回换过去才搭。
+    async function setView(view) {
+        if (view === active) return;
+        active = view;
+        for (const item of [elements.views.board, elements.views.shop]) {
+            item.setAttribute('aria-selected', String(item.dataset.view === view));
+            item.tabIndex = item.dataset.view === view ? 0 : -1;
+        }
+        if (view === 'shop') {
+            layout();
+            shop ??= createShop({ dialog, element, button, loadData, workshop, notice, onEnabled: refresh, toBoard });
+            // 这一局此刻的样子先送到：工坊搭起来之前时代盘已经读过快照了。
+            shop.update({ ready: seeded, tree: model?.tree ?? null });
+            await shop.open();
+            return;
+        }
+        shop.close();
+        layout();
+        refresh();
+    }
+
+    // 从创意工坊回到盘上看一支分支的节点：它的节点都不在这个时代就只说一声。
+    function toBoard(ids, name) {
+        void setView('board').then(() => {
+            const on = ids.find(id => model?.nodes.some(item => item.id === id));
+            if (!on) {
+                const eras = [...new Set(ids.map(id => index.eras.get(index.byId.get(id)?.era)?.name).filter(Boolean))];
+                notice(`「${name}」的节点挂在${eras.join('、')}，玩到那个时代才看得到。`, 7000, true);
+                return;
+            }
+            select(on);
+            graph.focus(on);
+        });
     }
 
     function select(id) {
@@ -350,6 +427,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         box.innerHTML = `
             <header class="jh-header">
                 <h1 id="jh-title">进化科研台</h1>
+                <div class="jh-views" role="tablist" aria-label="面板上的几块">
+                    <button type="button" class="jh-view" id="jh-view-board" role="tab" aria-selected="true" aria-controls="jh-shell" data-view="board">时代盘</button>
+                    <button type="button" class="jh-view" id="jh-view-shop" role="tab" aria-selected="false" aria-controls="jh-shop" data-view="shop" tabindex="-1">创意工坊</button>
+                </div>
                 <label class="jh-power" title="关掉之后入口收起，不再往会话里写入常驻条目。要再打开，到酒馆扩展设置里的「进化科研台」">
                     <input type="checkbox" class="jh-power-input">
                     <i class="jh-power-track" aria-hidden="true"></i>
@@ -359,7 +440,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 <button type="button" class="jh-close stt-icon" aria-label="关闭科研台">×</button>
             </header>
             <div class="jh-alert" role="status" hidden></div>
-            <section class="jh-seed" aria-label="一颗种子：故事还没有开始">
+            <section class="jh-seed" id="jh-seed" role="tabpanel" aria-labelledby="jh-view-board" aria-label="一颗种子：故事还没有开始">
                 <svg class="jh-seed-art" viewBox="0 0 480 480" aria-hidden="true" focusable="false">
                     <defs>
                         <radialGradient id="jh-seed-halo">
@@ -405,7 +486,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                     </g>
                 </svg>
             </section>
-            <div class="jh-shell" hidden>
+            <div class="jh-shell" id="jh-shell" role="tabpanel" aria-labelledby="jh-view-board" hidden>
                 <div class="jh-facts"></div>
                 <div class="jh-status">
                     <section class="jh-research-box" aria-label="在研"><h3>在研</h3><div class="jh-research"></div></section>
@@ -428,6 +509,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                             <span><i class="jh-dot is-ready"></i>可立项</span>
                             <span><i class="jh-dot is-event"></i>等事件</span>
                             <span><i class="jh-dot is-grown"></i>新枝</span>
+                            <span><i class="jh-dot is-workshop"></i>工坊</span>
                             <span><i class="jh-dot"></i>未放开</span>
                             <span class="jh-line-key">虚线表示任选前置</span>
                         </footer>
@@ -461,8 +543,19 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             boardName: find('.jh-board-name'), inspector: find('.jh-inspector'), inspectorTitle: find('.jh-inspector-title'),
             detail: find('.jh-detail'), actions: find('.jh-actions'), sprouts: find('.jh-sprouts'), grown: find('.jh-grown'),
             log: find('.jh-log'), logOpen: find('.jh-logbox'),
+            views: { board: find('#jh-view-board'), shop: find('#jh-view-shop') },
         };
         graph = createEraGraph(find('.jh-graph'), select);
+        for (const item of [elements.views.board, elements.views.shop]) {
+            item.addEventListener('click', () => void setView(item.dataset.view));
+            item.addEventListener('keydown', event => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const other = item === elements.views.board ? elements.views.shop : elements.views.board;
+                other.focus();
+                void setView(other.dataset.view);
+            });
+        }
         find('.jh-close').addEventListener('click', () => box.close());
         find('.jh-refresh').addEventListener('click', refresh);
         elements.power.addEventListener('change', async event => {
@@ -505,19 +598,25 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             dialog.querySelector('.jh-close').focus({ preventScroll: true });
         }
         // 打开的不是这张卡：没有快照可读，也不必等 MVU，画一颗种子就好。
-        if (!link.linked() && cardBuild(getContext()) === '') return showSeed();
+        if (!link.linked() && cardBuild(getContext()) === '') {
+            showSeed();
+            shop?.update({ ready: false, tree: null });
+            return;
+        }
         notice('正在读取这一局…', 0);
         try {
             await link.mvu();
-            const data = await loadData();
-            index = data.index;
-            details = data.details;
+            const loaded = await loadData();
+            data = loaded;
+            index = loaded.index;
+            details = loaded.details;
         } catch (error) {
             notice(error.message, 0);
             return;
         }
         refresh();
-        graph.resize();
+        if (active === 'board') graph.resize();
+        else shop?.open();
         const built = cardBuild(getContext());
         if (built && built !== index.build && checked !== built + index.build) {
             checked = built + index.build;

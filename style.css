@@ -2163,8 +2163,58 @@
     transform: rotate(45deg) scale(0.85);
 }
 
+.jh-dot.is-workshop {
+    border-color: #7fb0ff;
+    border-radius: 5px;
+    background: #182a45;
+}
+
 .jh-line-key {
     margin-left: auto;
+}
+
+/* 档案标题：一行小字（类别与时代）、名字、一枚状态记号。 */
+.jh-inspector-title {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    min-width: 0;
+}
+
+.jh-detail-type {
+    color: var(--stt-muted);
+    font-size: 12.5px;
+}
+
+/* 状态记号是一枚小牌子。.jh-status 另有整行的排版（在研与出路），这里只取它按状态配的颜色。 */
+.jh-inspector-title .jh-status {
+    display: inline-block;
+    grid-template-columns: none;
+    gap: 0;
+    padding: 0 9px;
+    border: 1px solid var(--stt-line);
+    border-radius: 999px;
+    font-size: 12.5px;
+    line-height: 19px;
+}
+
+.jh-inspector-title .jh-status.is-learned {
+    border-color: var(--stt-green);
+    color: var(--stt-green);
+}
+
+.jh-inspector-title .jh-status.is-ready {
+    border-color: var(--stt-accent);
+    color: #cfeaff;
+}
+
+.jh-inspector-title .jh-status.is-locked {
+    color: var(--stt-muted);
+}
+
+.jh-inspector-title .jh-status.is-context {
+    border-style: dashed;
+    color: var(--stt-muted);
 }
 
 .jh-inspector {
@@ -2397,6 +2447,522 @@
     overflow-wrap: anywhere;
 }
 
+/* ---------- 进化科研台 · 标题栏上的切换 ---------- */
+
+/* 「时代盘」「创意工坊」两块之间的切换：一枚分段的拨钮，挨着标题。 */
+.jh-header h1 {
+    flex: 0 1 auto;
+    margin-right: 18px;
+}
+
+.jh-views {
+    display: inline-flex;
+    margin-right: auto;
+    padding: 2px;
+    border: 1px solid var(--stt-line);
+    border-radius: 999px;
+    background: #0a1626;
+}
+
+.stt-dialog .jh-view {
+    min-height: 29px;
+    padding: 2px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--stt-muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.stt-dialog .jh-view:hover {
+    border-color: transparent;
+    background: var(--stt-raised);
+}
+
+.stt-dialog .jh-view[aria-selected="true"] {
+    background: #1a3651;
+    color: #e7f6ff;
+    font-weight: 600;
+}
+
+/* ---------- 进化科研台 · 创意工坊 ---------- */
+
+.jh-dialog .jh-shop {
+    grid-row: 3;
+    display: grid;
+    /* 顶栏、没开局的提醒、办成与办砸的话、正文。各行认格不认顺序。 */
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    min-height: 0;
+}
+
+.jh-dialog .jh-shop-bar { grid-row: 1; }
+.jh-dialog .jh-shop-note { grid-row: 2; }
+.jh-dialog .jh-shop-report { grid-row: 3; }
+.jh-dialog .jh-shop-body { grid-row: 4; }
+
+.jh-shop-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 9px 21px 8px;
+    border-bottom: 1px solid var(--stt-line);
+    background: linear-gradient(100deg, #172a43, var(--stt-bg) 68%);
+}
+
+.jh-tabs {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.stt-dialog .jh-tab {
+    min-height: 32px;
+    padding: 3px 13px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--stt-muted);
+}
+
+.stt-dialog .jh-tab:hover {
+    border-color: var(--stt-line);
+    background: var(--stt-raised);
+}
+
+.stt-dialog .jh-tab[aria-selected="true"] {
+    border-color: #6899c5;
+    background: #1a3651;
+    color: #e7f6ff;
+    font-weight: 600;
+}
+
+.jh-tab-count {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #0a1626;
+    color: var(--stt-accent);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 17px;
+}
+
+.jh-shop-host {
+    color: var(--stt-muted);
+    font-size: 12.5px;
+}
+
+.jh-shop-host b {
+    color: var(--stt-text);
+    font-weight: 600;
+}
+
+.jh-shop-tools {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.jh-shop-tools button {
+    min-height: 31px;
+}
+
+.jh-shop-note,
+.jh-shop-report {
+    padding: 7px 21px;
+    border-bottom: 1px solid var(--stt-line);
+    background: #1b2c44;
+    color: #dbe9f8;
+    font-size: 13px;
+}
+
+.jh-report-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    color: #ffd9dd;
+    font-size: 12.5px;
+    list-style: disc;
+}
+
+.jh-report-list.is-warn {
+    color: #ffd9b0;
+}
+
+.jh-report-list li {
+    margin-bottom: 2px;
+    overflow-wrap: anywhere;
+}
+
+.jh-shop-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+}
+
+/* 右边那一栏开着时占固定的一份，不看它内容的长短；关着的时候正文铺满。 */
+.jh-shop-body:has(.jh-shop-side:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 30%, 400px);
+}
+
+.jh-shop-main {
+    min-width: 0;
+    min-height: 0;
+    padding: 12px 18px 16px 21px;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.jh-shop-main:focus-visible {
+    outline-offset: -2px;
+}
+
+/* 右边那一栏：分支的详情，或者工坊的设置。整栏能滚，头与出件的按钮钉在两头。 */
+.jh-shop-side {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--stt-line);
+    background: var(--stt-panel);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.jh-shop-side > :not(.jh-shop-side-head):not(.jh-actions) {
+    margin: 10px 16px 0;
+}
+
+.jh-shop-side-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 13px 10px 16px;
+    border-bottom: 1px solid var(--stt-line);
+    background: var(--stt-panel);
+}
+
+.jh-shop-side-head h2 {
+    font-size: 20px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.jh-shop-side .jh-actions {
+    position: sticky;
+    bottom: 0;
+}
+
+/* 输入框：搜索框与下拉框有酒馆那一套，其余的自己写一份对得上的。 */
+.stt-dialog .jh-shop input:not([type="checkbox"]):not([type="file"]),
+.stt-dialog .jh-shop textarea {
+    min-width: 0;
+    min-height: 35px;
+    margin: 0;
+    padding: 5px 10px;
+    border: 1px solid var(--stt-line);
+    border-radius: 6px;
+    background: #0c1828;
+    color: var(--stt-text);
+    font: inherit;
+}
+
+.stt-dialog .jh-shop textarea {
+    min-height: 84px;
+    resize: vertical;
+}
+
+.stt-dialog .jh-shop textarea:focus-visible {
+    outline: 2px solid var(--stt-accent);
+    outline-offset: 2px;
+}
+
+.jh-shop-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.jh-shop-filters input[type="search"] {
+    flex: 1 1 240px;
+}
+
+.stt-dialog .jh-shop select {
+    min-height: 35px;
+    background: #0c1828;
+}
+
+.jh-shop-count {
+    margin: 0 0 8px;
+    color: var(--stt-muted);
+    font-size: 13px;
+}
+
+.jh-shop-count:focus-visible {
+    outline: 2px solid var(--stt-accent);
+    outline-offset: 2px;
+}
+
+.jh-shop-list,
+.jh-shop-rows {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jh-shop-card {
+    display: grid;
+    gap: 3px;
+    padding: 10px 13px 11px;
+    border: 1px solid var(--stt-line);
+    border-radius: 8px;
+    background: var(--stt-panel);
+    overflow-wrap: anywhere;
+}
+
+.jh-shop-card-head,
+.jh-shop-node-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+.jh-shop-card-head strong {
+    color: var(--stt-text);
+    font-size: 15px;
+}
+
+.jh-shop-summary {
+    color: #d5e1f0;
+    font-size: 13.5px;
+}
+
+.jh-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 8px;
+    border: 1px solid var(--stt-line);
+    border-radius: 999px;
+    color: var(--stt-muted);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+.jh-kind-tech {
+    border-color: #4f8fd0;
+    color: #a9d3ff;
+}
+
+.jh-kind-part {
+    border-color: #c97a9c;
+    color: #ffc4da;
+}
+
+.jh-kind-thought {
+    border-color: #8fb85a;
+    color: #cdf0a0;
+}
+
+.jh-kind-mixed {
+    border-color: #9a86d6;
+    color: #d6c8ff;
+}
+
+.jh-tag.is-on {
+    border-color: #4f9c8c;
+    background: #13453f;
+    color: var(--stt-green);
+}
+
+.jh-shop-card-actions,
+.jh-shop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.jh-shop-card-actions {
+    margin-top: 5px;
+}
+
+.jh-dialog .jh-shop-card .jh-action {
+    min-height: 31px;
+    padding: 3px 10px;
+}
+
+/* 文字做成的按钮（「在浏览器里打开」这类链接）与按钮一个样子。 */
+.stt-dialog a.jh-action {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.jh-shop-state {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px dashed var(--stt-line);
+    border-radius: 8px;
+    list-style: none;
+}
+
+.jh-shop-pager {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.jh-shop-stack {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+}
+
+.jh-shop-group {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--stt-line);
+}
+
+.jh-shop-group.is-fault .jh-section-title {
+    color: var(--stt-red);
+}
+
+.jh-shop-group > .jh-empty {
+    margin: 0;
+}
+
+.jh-shop-file-row {
+    margin-top: 14px;
+}
+
+/* 一栏：名字在上，控件在下，底下跟一句提示。 */
+.jh-field {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.jh-field-label {
+    color: var(--stt-muted);
+    font-size: 12.5px;
+}
+
+.jh-field-hint {
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.jh-shop-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px;
+}
+
+.jh-shop-form .jh-field {
+    margin-top: 12px;
+}
+
+.jh-shop-form .jh-shop-actions,
+.jh-shop-form > .jh-action {
+    margin-top: 12px;
+}
+
+.jh-check-row,
+.jh-shop-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--stt-line);
+    border-radius: 7px;
+    background: #0e1929;
+}
+
+.jh-check-row {
+    cursor: pointer;
+}
+
+.jh-check-row input {
+    margin: 0;
+    accent-color: var(--stt-accent);
+    transform: translateY(1px);
+}
+
+.jh-check-row strong,
+.jh-shop-row strong {
+    color: var(--stt-text);
+    font-size: 14px;
+}
+
+.jh-shop-row .jh-shop-actions,
+.jh-check-row .jh-shop-actions {
+    margin-left: auto;
+}
+
+.jh-shop-verdict {
+    color: #dbe9f8;
+}
+
+.jh-shop-verdict.is-ok {
+    color: var(--stt-green);
+}
+
+.jh-shop-verdict-detail > .jh-hint {
+    margin: 0 0 4px;
+}
+
+.jh-shop-export-actions {
+    position: sticky;
+    bottom: 0;
+}
+
+.jh-shop-node {
+    margin-top: 8px;
+    padding: 8px 11px;
+    border: 1px solid var(--stt-line);
+    border-radius: 7px;
+    background: var(--stt-raised);
+}
+
+.jh-shop-node-head strong {
+    color: var(--stt-text);
+    font-size: 14.5px;
+}
+
+.jh-shop-node .jh-hint,
+.jh-shop-node .jh-sprout-line {
+    margin: 0 0 4px;
+}
+
+.jh-shop-kinds {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 启用、上传这一类要等的动作做着的时候，左边右边都不接操作，颜色也淡一层。 */
+.jh-shop.is-busy .jh-shop-main,
+.jh-shop.is-busy .jh-shop-side {
+    opacity: 0.7;
+}
+
 /* ---------- 进化科研台 · 扩展设置里的那一栏 ---------- */
 
 .jh-settings-state {
@@ -2449,5 +3015,34 @@
     .jh-status,
     .jh-tray {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* 窄屏：标题栏折成两行；创意工坊的右边那一栏挪到正文底下，占一屏的一半多一点。 */
+@media (max-width: 760px) {
+    .jh-header {
+        flex-wrap: wrap;
+    }
+
+    .jh-header h1 {
+        flex-basis: auto;
+    }
+
+    .jh-shop-body:has(.jh-shop-side:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 58%);
+    }
+
+    .jh-shop-side {
+        border-left: 0;
+        border-top: 1px solid var(--stt-line);
+    }
+
+    .jh-shop-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jh-shop-main {
+        padding: 12px 14px 14px 16px;
     }
 }

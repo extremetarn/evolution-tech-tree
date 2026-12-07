@@ -103,7 +103,9 @@ test('常驻项的文字', () => {
     assert.equal(changeText(index, '科研', 15), '+15%');
 
     const opening = residentTexts(index, details, settle(index, base()).state);
-    assert.deepEqual(Object.keys(opening), RESIDENT.map(item => item.name));
+    // 常驻三项；没有启用工坊分支的局没有「工坊分支」这一项。
+    assert.deepEqual(RESIDENT.map(item => [item.name, item.order]), [['当前科研', 930], ['种族与文化', 931], ['工坊分支', 932]]);
+    assert.deepEqual(Object.keys(opening), ['当前科研', '种族与文化']);
     assert.match(opening['当前科研'], /^【当前科研】.*\n在研：无\n可立项：\n- 用火〔seam_fire〕（科技）：把火种留在营地/);
     assert.match(opening['当前科研'], /\n- 石器〔seam_stone_tools〕（科技）：打制石器/);
     assert.match(opening['当前科研'], /\n上轮：没有值得记的事\n至此 0 轮。$/);
@@ -123,6 +125,14 @@ test('常驻项的文字', () => {
     const mining = residentTexts(index, details, state)['当前科研'];
     assert.match(mining, /- 铸铜术〔tech_bronze_working〕（科技）｜0 \/ 800｜提升条件：击杀3个蛮族单位｜/);
     assert.match(mining, /上轮：没有值得记的事\n至此 5 轮。$/);
+    // 超过十二件的：多出的逐个列名字，不折成「另有几件」。
+    const crowded = structuredClone(state);
+    crowded.科研.可立项 = Array.from({ length: 15 }, (_, at) => ({ ID: 'x' + at, 名称: '东西' + at, 类别: '科技' }));
+    crowded.科研.$新枝 = Object.fromEntries(Array.from({ length: 14 }, (_, at) => ['枝' + (at + 1), { ...council, 名称: '制度' + at, 阶段: '长成' }]));
+    const full = residentTexts(index, details, crowded);
+    assert.match(full['当前科研'], /\n- 东西11〔x11〕（科技）\n- 其余只列名字：东西12、东西13、东西14。\n上轮：/);
+    assert.match(full['种族与文化'], /\n- 制度11（制度）：各族长老围火塘议事（稳定 \+3）\n- 其余只列名字：制度12、制度13。$/);
+    assert.doesNotMatch(full['当前科研'] + full['种族与文化'], /另有/);
     assert.deepEqual(residentTexts(index, details, {}), {});
     assert.deepEqual(residentTexts(index, details, null), {});
 });

@@ -50,7 +50,7 @@ test('目录索引', () => {
     assert.equal(index.eras.get('settled').scope.join(','), 'CIVIC,SPECIES,TECH');
     assert.equal(index.acts.get('civilization').name, '文明');
     assert.deepEqual(index.limits, { per_era: 12, per_game: 80, wither_rounds: 5 });
-    assert.equal(VERSION, '0.1.0');
+    assert.equal(VERSION, '0.2.0');
 });
 
 test('开局：落笔后的头一次结算什么都不动，可立项是三件接缝', () => {

@@ -31,6 +31,8 @@ const STYLE = [
             'background-color': '#142132', 'border-width': 1, 'border-color': '#3a4b64',
         },
     },
+    // 工坊分支挂上来的：桶形，底色偏蓝，和树上原有的节点、长出来的新枝分开；状态照旧由后面的规则上色。
+    { selector: 'node.workshop', style: { shape: 'barrel', 'background-color': '#182a45' } },
     { selector: 'node[status = "ready"]', style: { 'border-width': 2, 'border-color': 'data(accent)', color: '#f0f7ff' } },
     { selector: 'node[status = "event"]', style: { 'border-width': 2, 'border-color': '#e3b8ff', 'border-style': 'dashed', color: '#eed9ff' } },
     { selector: 'node[status = "queued"]', style: { 'border-style': 'dashed', 'border-color': '#ffb36b', color: '#ffd9b0' } },
@@ -104,7 +106,8 @@ export function createEraGraph(container, onSelect) {
                 id: item.id, label: item.name, status: item.status, accent: colorFor(item.lane, position),
                 optional: 0,
             },
-            position: { x: item.x, y: item.y }, classes: 'tech' + (item.kind === 'grown' ? ' grown' : ''),
+            position: { x: item.x, y: item.y },
+            classes: 'tech' + (item.kind === 'grown' ? ' grown' : '') + (item.workshop ? ' workshop' : ''),
         }));
         for (const [position, lane] of board.lanes.entries()) {
             points.push({

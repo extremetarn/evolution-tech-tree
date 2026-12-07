@@ -44,7 +44,7 @@ export function eraBoard(index, details, statData) {
     for (const node of scopeNodes(index, tree)) {
         nodes.set(node.id, {
             id: node.id, name: node.name, lane: node.field, kind: 'node', status: states.get(node.id),
-            cost: node.cost, requires: node.requires, parent: '',
+            cost: node.cost, requires: node.requires, parent: '', workshop: node.workshop === true,
         });
     }
     for (const grown of grownOnBoard(index, tree, era)) {
