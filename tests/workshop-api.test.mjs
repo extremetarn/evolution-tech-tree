@@ -1,12 +1,13 @@
 // 工坊主模块的单元测试：node --test tests/*.test.mjs
 //
-// 设置、与站点往来、分支的启用与停用、把这一局的新枝打包成一支分支。不碰酒馆：MVU 与网络都是这里现搭的假货。
+// 设置、与站点往来、分支的开关（记进这一局的模块，开了局的另写进变量树）、把这一局的新枝打包成一支分支。
+// 不碰酒馆：MVU、网络与会话的元数据都是这里现搭的假货。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { branchState, checkBranch, contractOf } from '../branch.mjs';
-import { indexCatalog, normalize, openDirective, parseWorkshop, settle } from '../engine.mjs';
+import { indexCatalog, normalize, openDirective, settle } from '../engine.mjs';
 import {
     DEFAULT_SERVER, Refused, admit, cleanServer, createWorkshop, createWorkshopApi, enabledOf, newAuthorKey, newBranchId, packageOf, readPackage,
     readRecent, readWorkshop, remember, retract, validAuthorKey, writeRecent, writeWorkshop,
@@ -189,7 +190,7 @@ test('启用之前的核对：格式与规矩、这一局装不装得下', () =>
     assert.deepEqual(Object.keys(other.list).sort(), [OTHER, ID]);
     assert.deepEqual(other.list[ID], ok.list[ID]);
     const swapped = admit(pkg({ node: { cost: 900 } }), { id: ID, version: 4, contract, current: other.list });
-    assert.deepEqual(swapped.warnings, ['这一局里已经有这一支，换成了第 4 版。']);
+    assert.deepEqual(swapped.warnings, ['已经装着这一支，换成了第 4 版。']);
     assert.equal(swapped.list[ID].节点[0][5], 900);
     assert.equal(swapped.list[OTHER].名, '另一支');
     // 对着另一版树做的：提醒一句。
@@ -201,9 +202,8 @@ test('启用之前的核对：格式与规矩、这一局装不装得下', () =>
         current = admit(pkg({ meta: { name: '分支' + at }, node: { name: '窑' + at } }), { id, contract, current }).list;
     }
     assert.equal(Object.keys(current).length, 12);
-    assert.throws(() => admit(pkg(), { id: 'cccccccccccc', contract, current }), error => error.message === '这一局的工坊分支已经满了（至多 12 支、240 个节点、40 万字），先停用几支再试。');
-    // 停用一支之后就读得进来；清单从快照里读出来也是规范过的那一份。
-    assert.equal(Object.keys(admit(pkg(), { id: 'cccccccccccc', contract, current: retract(current, '000000000000') }).list).length, 12);
+    assert.throws(() => admit(pkg(), { id: 'cccccccccccc', contract, current }), error => error.message === '这一局的工坊分支已经满了（至多 12 支、240 个节点、40 万字）。');
+    // 取走一支之后就读得进来；清单从快照里读出来也是规范过的那一份。    assert.equal(Object.keys(admit(pkg(), { id: 'cccccccccccc', contract, current: retract(current, '000000000000') }).list).length, 12);
     assert.deepEqual(enabledOf({ 科研: { $工坊: current } }), current);
     assert.deepEqual(enabledOf(null), {});
     assert.deepEqual(enabledOf({ 科研: {} }), {});
@@ -211,129 +211,138 @@ test('启用之前的核对：格式与规矩、这一局装不装得下', () =>
     assert.deepEqual(retract({ a: 1 }, '没有的'), { a: 1 });
 });
 
-test('启用、更新与停用：经 MVU 整份写进 科研.$工坊，再把知识书对齐；内容存进会话，一行指令填进输入框', async () => {
-    const writes = [];
-    let stored = {};
-    let synced = 0;
-    // 这段会话存下来的分支内容与输入框：真的酒馆里是会话的元数据与输入框，这里用两个变量顶着。
-    const kept = {};
-    const said = [];
-    const chat = {
-        keep: async (id, state) => { kept[id] = structuredClone(state); },
-        stored: () => kept,
-        say: line => said.push(line),
-        pending: () => [],
-    };
-    const link = { write: async patch => { writes.push(patch); stored = patch[0].value; } };
-    const shop = createWorkshop({ link, contract, current: () => stored, sync: async () => { synced++; }, chat });
-    const done = await shop.enable(pkg(), { id: ID, version: 2 });
-    // 内容先存进会话，再写变量树，指令填进输入框。add 是 insert 的意思：键还没有的旧局里也写得进。
-    assert.deepEqual([done.said, done.warnings, Object.keys(kept), kept[ID].版本, said], [true, [], [ID], 2, [`【科研台·工坊】启用 ${ID}`]]);
-    assert.deepEqual(writes, [[{ op: 'add', path: '/科研/$工坊', value: stored }]]);
-    assert.deepEqual([Object.keys(stored), synced], [[ID], 1]);
-    await shop.enable(pkg(), { id: ID, version: 5 });
-    assert.equal(stored[ID].版本, 5);
-    assert.equal(said.length, 2, '换版本也填一行同样的指令');
-    await shop.enable(pkg({ meta: { name: '另一支' }, node: { name: '另一座窑' } }), { id: OTHER, version: 1 });
-    assert.equal(Object.keys(stored).length, 2);
-    const off = await shop.disable(ID);
-    assert.deepEqual([off.said, off.warnings, Object.keys(stored), synced, said.at(-1)], [true, [], [OTHER], 4, `【科研台·工坊】停用 ${ID}`]);
-    // 停用之后存下来的内容留着：早先那句「启用」重演时还要它。
-    assert.deepEqual(Object.keys(kept), [ID, OTHER]);
-    await shop.disable(ID);
-    assert.deepEqual([writes.length, synced, said.length], [4, 4, 4], '已经没有了的不再写、不再填');
-    await shop.disable(OTHER);
-    assert.deepEqual([stored, synced], [{}, 5]);
-    // 不合格的分支写不进变量树。
-    await assert.rejects(shop.enable({ ...pkg(), nodes: [] }, { id: ID, version: 1 }), /不能启用/);
-    assert.equal(writes.length, 5);
-    // 内容存不进这段会话：变量树不动，指令也不填。
-    const refused = createWorkshop({
-        link: { write: async () => { throw new Error('不该走到这里'); } },
-        contract, current: () => ({}), sync: async () => { synced = 99; },
-        chat: { keep: async () => { throw new Error('没有打开的会话，存不下这一支分支。'); }, say: line => said.push(line) },
-    });
-    await assert.rejects(refused.enable(pkg(), { id: ID, version: 1 }), /存不下这一支分支/);
-    assert.deepEqual([writes.length, synced, said.length], [5, 5, 5]);
-    // 指令填不进输入框（酒馆正在生成）：变量已经写进去了，带着缘由提醒一句。
-    const mute = createWorkshop({
-        link, contract, current: () => stored, sync: async () => {},
-        chat: { keep: async () => {}, say: () => { throw new Error('酒馆输入框现在不可编辑。'); } },
-    });
-    const quiet = await mute.enable(pkg(), { id: ID, version: 1 });
-    assert.deepEqual([quiet.said, quiet.warnings], [false, [
-        `指令「【科研台·工坊】启用 ${ID}」没能填进输入框（酒馆输入框现在不可编辑。）：把它自己填进输入框、随下一句发出；不然重新生成最新一楼之后，这一步要再做一次。`,
-    ]]);
-    assert.equal(Object.keys(stored).length, 1);
-    const quietOff = await mute.disable(ID);
-    assert.deepEqual([quietOff.said, quietOff.warnings.length], [false, 1]);
-    assert.match(quietOff.warnings[0], /^指令「【科研台·工坊】停用 a1b2c3d4e5f6」没能填进输入框/);
-    assert.deepEqual(stored, {});
-    // 这一段会话给不出那四样：照旧能启用、停用，只是没有指令。
-    const bare = createWorkshop({ link, contract, current: () => stored, sync: async () => {} });
-    const plain = await bare.enable(pkg(), { id: ID, version: 1 });
-    assert.deepEqual([plain.said, plain.warnings, Object.keys(stored)], [true, [], [ID]]);
-    // MVU 那边写不进去：原样抛出，知识书不动。
-    const broken = createWorkshop({
-        link: { write: async () => { throw new Error('最新一条消息上没有本卡的变量快照。'); } },
-        contract, current: () => ({}), sync: async () => { synced = 99; }, chat: { keep: async () => {}, say: line => said.push(line) },
-    });
-    await assert.rejects(broken.enable(pkg(), { id: ID, version: 1 }), /没有本卡的变量快照/);
-    assert.equal(said.length, 5);
-    assert.equal(synced, 5);
-});
-
-test('补写：输入框里还挂着的指令与这一局的快照对不上时，照指令把快照补回来', async () => {
-    // 启用之后最新一楼重新生成：新的一份快照从上一楼起算，分支没带过来；输入框里那行指令还在。
-    let snapshot = {};
-    let synced = 0;
-    const input = { value: '' };
+// 一局的样子。还没开局时快照是空白的种子，科研.$时代 写着时代的才是开了局；link.read 读不到时是 null。
+// 模块（kept）在真的酒馆里是会话的元数据；take 为假时写快照不生效（卡内脚本没受理）。
+function game({ era = '', snapshot = null, readable = true, take = true } = {}) {
+    const state = { era, snapshot, readable, synced: 0, take };
     const kept = {};
     const writes = [];
-    let readable = true;
     const link = {
-        read: () => (readable ? { data: { stat_data: { 科研: { $工坊: snapshot } } } } : null),
-        write: async patch => { writes.push(patch); snapshot = patch[0].value; },
+        read: () => (state.readable ? { data: { stat_data: { 科研: { $时代: state.era, $工坊: state.snapshot ?? {} }, 文明: { 时代: '' } } } } : null),
+        write: async patch => { writes.push(patch); if (state.take) state.snapshot = structuredClone(patch[0].value); },
     };
     const chat = {
-        keep: async (id, state) => { kept[id] = structuredClone(state); },
+        keep: async (id, value) => { kept[id] = structuredClone(value); },
         stored: () => kept,
-        say: line => { input.value += line + '\n'; },
-        pending: () => parseWorkshop(input.value),
+        drop: async id => { delete kept[id]; },
     };
-    const shop = createWorkshop({ link, contract, current: () => snapshot, sync: async () => { synced++; }, chat });
-    assert.equal(await shop.catchUp(), false, '输入框里没有工坊的指令');
-    await shop.enable(pkg(), { id: ID, version: 1 });
-    assert.equal(await shop.catchUp(), false, '快照里有它：不必补');
-    assert.deepEqual(writes.length, 1);
-    snapshot = {};
-    assert.deepEqual([await shop.catchUp(), Object.keys(snapshot), synced], [true, [ID], 2]);
-    assert.equal(await shop.catchUp(), false);
-    // 内容存的是新的版本：补上去的也是新的。
-    kept[ID] = branchState(ID, 2, checkBranch(pkg({ node: { cost: 900 } }), contract));
-    assert.deepEqual([await shop.catchUp(), snapshot[ID].版本, snapshot[ID].节点[0][5]], [true, 2, 900]);
-    // 指令随一句话发出去了（输入框清空）：快照里没有也不补。
-    input.value = '';
-    snapshot = {};
-    assert.equal(await shop.catchUp(), false);
-    // 停用：指令还挂着、快照里又有了，照指令拿掉。
-    input.value = `就这么办。\n【科研台·工坊】停用 ${ID}\n`;
-    snapshot = { [ID]: kept[ID] };
-    assert.deepEqual([await shop.catchUp(), snapshot], [true, {}]);
-    // 启用的指令还挂着，内容却没存下来：补不了，不写。
-    input.value = `【科研台·工坊】启用 ${OTHER}`;
-    assert.deepEqual([await shop.catchUp(), snapshot], [false, {}]);
-    delete kept[ID];
-    input.value = `【科研台·工坊】启用 ${ID}`;
-    assert.equal(await shop.catchUp(), false);
-    // MVU 没就绪、或者不是这张卡的会话：读不到快照，不补。
-    kept[ID] = branchState(ID, 1, checkBranch(pkg(), contract));
-    readable = false;
-    assert.equal(await shop.catchUp(), false);
-    // 启用那一次，加上三回补写。
-    assert.equal(writes.length, 4);
+    const shop = createWorkshop({ link, contract, current: () => state.snapshot ?? {}, sync: async () => { state.synced++; }, chat });
+    return { state, kept, writes, link, shop };
+}
+
+test('开关，还没开局：启用与停用只动这一局的模块，不写快照', async () => {
+    const other = pkg({ meta: { name: '另一支' }, node: { name: '另一座窑' } });
+    const early = game();
+    const first = await early.shop.enable(pkg(), { id: ID, version: 2 });
+    assert.deepEqual([first.warnings, Object.keys(first.list), first.list[ID].版本, Object.keys(early.kept)], [[], [ID], 2, [ID]]);
+    // 核对对着这一局已经装着的：重名的现在就拦下。
+    await assert.rejects(early.shop.enable(pkg({ meta: { name: '撞名的' } }), { id: OTHER, version: 1 }), /重名/);
+    assert.deepEqual(Object.keys(early.kept), [ID]);
+    await early.shop.enable(other, { id: OTHER, version: 1 });
+    // 同一支换成工坊上的新版本；同一个版本再启用一次只当确认。
+    const newer = await early.shop.enable(pkg({ node: { cost: 900 } }), { id: ID, version: 3 });
+    assert.deepEqual([newer.warnings, early.kept[ID].版本, early.kept[ID].节点[0][5]], [['已经装着这一支，换成了第 3 版。'], 3, 900]);
+    assert.deepEqual((await early.shop.enable(pkg({ node: { cost: 900 } }), { id: ID, version: 3 })).warnings, ['这一局里已经装着这一支。']);
+    // 停用：从模块里去掉，别的不动；已经没有了的再停一次也无妨。
+    const off = await early.shop.disable(ID);
+    assert.deepEqual([off, Object.keys(early.kept)], [{ [OTHER]: early.kept[OTHER] }, [OTHER]]);
+    assert.deepEqual(await early.shop.disable(ID), off);
+    // 自始至终没写快照、没动知识书；兜底的那一道在没开局的会话里什么都不做。
+    assert.deepEqual([early.writes.length, early.state.synced, await early.shop.merge()], [0, 0, false]);
+    // 不合格的分支启用不了。
+    await assert.rejects(early.shop.enable({ ...pkg(), nodes: [] }, { id: ID, version: 1 }), /不能启用/);
+    assert.equal(ID in early.kept, false);
+    // 模块存不进这段会话（没有打开的会话）：启用不了，缘由原样抛出，快照与知识书都不碰。
+    const nowhere = createWorkshop({
+        link: { read: () => null, write: async () => assert.fail('不该写快照') },
+        contract, current: () => ({}), sync: async () => assert.fail('不该动知识书'),
+        chat: { keep: async () => { throw new Error('没有打开的会话，存不下这一支分支。'); } },
+    });
+    await assert.rejects(nowhere.enable(pkg(), { id: ID, version: 1 }), /存不下这一支分支/);
+    assert.equal(await nowhere.merge(), false);
 });
 
+test('开关，开了局：启用先记进模块，再把并进主干的那一份经 MVU 写进 科研.$工坊；只能再开，取不下、不换版本', async () => {
+    const other = pkg({ meta: { name: '另一支' }, node: { name: '另一座窑' } });
+    const live = game({ era: 'settled' });
+    const done = await live.shop.enable(pkg(), { id: ID, version: 2 });
+    // 内容先记进模块，再写变量树，再把知识书对齐。add 是 insert 的意思：键还没有的旧局里也写得进。
+    assert.deepEqual([done.warnings, Object.keys(live.kept), live.writes, Object.keys(live.state.snapshot), live.state.synced],
+        [[], [ID], [[{ op: 'add', path: '/科研/$工坊', value: { [ID]: live.kept[ID] } }]], [ID], 1]);
+    await live.shop.enable(other, { id: OTHER, version: 1 });
+    assert.deepEqual([Object.keys(live.state.snapshot), live.writes.at(-1)[0].value, live.state.synced], [[ID, OTHER], live.kept, 2]);
+    // 只能再开：取不下，也不换版本。模块、快照、知识书都不动。
+    const before = [structuredClone(live.kept), live.writes.length, live.state.synced];
+    await assert.rejects(live.shop.disable(ID), error => error instanceof Refused && error.message === '开了局只能再开，分支取不下：要换装哪几支，新开一局。');
+    await assert.rejects(live.shop.enable(pkg({ node: { cost: 900 } }), { id: ID, version: 3 }),
+        error => error.message === '这一局里已经开着「试用分支」的第 2 版。开了局只能再开，不换版本：要用第 3 版，新开一局。');
+    assert.deepEqual([live.kept, live.writes.length, live.state.synced], before);
+    // 同一个版本再启用一次：只当确认，不重复写。
+    assert.deepEqual([(await live.shop.enable(pkg(), { id: ID, version: 2 })).warnings, live.writes.length], [['这一局里已经装着这一支。'], before[1]]);
+    // 早先的版本启用的一局：分支在变量树里、不在模块里。再启用一次把它记进模块，不必写。
+    const old = game({ era: 'settled', snapshot: { [ID]: branchState(ID, 1, checkBranch(pkg(), contract)) } });
+    assert.deepEqual([(await old.shop.enable(pkg(), { id: ID, version: 1 })).warnings, Object.keys(old.kept), old.writes.length], [['这一局里已经装着这一支。'], [ID], 0]);
+    // 读不到快照（MVU 没就绪、或者不是这张卡的会话）：当作还没开局，只记进模块。
+    const blind = game({ readable: false });
+    await blind.shop.enable(pkg(), { id: ID, version: 1 });
+    assert.deepEqual([Object.keys(blind.kept), blind.writes.length], [[ID], 0]);
+
+    // 这一回没写进变量树：不算启用失败——这一支已经在模块里了，带着缘由提醒一句，下一回结算卡内脚本照样并进来。
+    const stuck = game({ era: 'settled', take: false });
+    const quiet = await stuck.shop.enable(pkg(), { id: ID, version: 1 });
+    assert.deepEqual([Object.keys(stuck.kept), quiet.warnings, stuck.state.synced],
+        [[ID], ['这一局的变量这一回没有写进去（卡内脚本没有受理）：这一支已经装在这一局里，下一回结算时并进来。'], 1]);
+    const told = [];
+    const warn = console.warn;
+    console.warn = (...args) => told.push(args.join(' '));
+    try {
+        const broken = game({ era: 'settled' });
+        broken.link.write = async () => { throw new Error('MVU 没有就绪'); };
+        const late = await broken.shop.enable(pkg(), { id: ID, version: 1 });
+        assert.deepEqual([Object.keys(broken.kept), late.warnings, broken.state.synced],
+            [[ID], ['这一局的变量这一回没有写进去（MVU 没有就绪）：这一支已经装在这一局里，下一回结算时并进来。'], 0]);
+    } finally {
+        console.warn = warn;
+    }
+    assert.deepEqual(told, ['进化科研台 Error: MVU 没有就绪']);
+    // 这一段会话给不出模块的几样（没有打开的会话）：开了局照旧能启用，只是记不进模块。
+    const bare = game({ era: 'settled' });
+    const plain = await createWorkshop({ link: bare.link, contract, current: () => bare.state.snapshot, sync: async () => {} }).enable(pkg(), { id: ID, version: 1 });
+    assert.deepEqual([plain.warnings, Object.keys(bare.state.snapshot), bare.writes.length], [[], [ID], 1]);
+});
+
+test('兜底：这一局装着、最新一楼的快照里却没有的分支，补着并进去；写不进去的同一份不反复试', async () => {
+    const other = pkg({ meta: { name: '另一支' }, node: { name: '另一座窑' } });
+    const live = game({ era: 'settled' });
+    await live.shop.enable(pkg(), { id: ID, version: 1 });
+    await live.shop.enable(other, { id: OTHER, version: 1 });
+    assert.equal(await live.shop.merge(), false, '快照里都有了：不必补');
+    // 删掉最新一楼：新的最新一楼是早先算下的快照，少了一支。
+    live.state.snapshot = retract(live.state.snapshot, OTHER);
+    assert.deepEqual([await live.shop.merge(), live.state.snapshot, live.writes.length, live.state.synced], [true, live.kept, 3, 3]);
+    assert.equal(await live.shop.merge(), false, '补过了：不重复写');
+    assert.equal(live.writes.length, 3);
+    // 读不到快照（MVU 没就绪、或者不是这张卡的会话）：不补。
+    const blind = game({ era: 'settled', readable: false });
+    blind.kept[ID] = branchState(ID, 1, checkBranch(pkg(), contract));
+    assert.deepEqual([await blind.shop.merge(), blind.writes.length], [false, 0]);
+
+    // 写不进去（卡内脚本没受理）：兜底的那一道遇上同一份不再试；玩家打开面板时再来一回，写得进去了就补上。
+    const stuck = game({ era: 'settled', take: false });
+    stuck.kept[ID] = branchState(ID, 1, checkBranch(pkg(), contract));
+    assert.equal(await stuck.shop.merge(), false);
+    assert.equal(stuck.writes.length, 1);
+    assert.equal(await stuck.shop.merge(), false);
+    assert.equal(stuck.writes.length, 1);
+    // 模块变了（又启用一支）才再试。
+    await stuck.shop.enable(other, { id: OTHER, version: 1 });
+    assert.equal(await stuck.shop.merge(), false);
+    assert.deepEqual([stuck.writes.length, Object.keys(stuck.writes.at(-1)[0].value)], [2, [ID, OTHER]]);
+    stuck.state.take = true;
+    assert.equal(await stuck.shop.merge(), false);
+    assert.deepEqual([await stuck.shop.merge(true), stuck.state.snapshot, stuck.writes.length], [true, stuck.kept, 3]);
+    assert.equal(await stuck.shop.merge(), false);
+});
 test('导出：把这一局长出来的新枝打包成一支分支', () => {
     const tree = settle(index, card('初始变量.json'), { directives: openDirective(card('开局样例.json')) }).state;
     const record = (类型, 小类, 名称, 父节点, 时代, effects, extra = {}) => ({

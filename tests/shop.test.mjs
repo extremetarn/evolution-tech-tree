@@ -115,8 +115,8 @@ test('启用：跟这一局已经启用的分支重名的不能一起启用', ()
     lore.nodes[0].unlock = [];
     lore.nodes[1].name = '河阳第二窑';
     assert.throws(() => admit(lore, { id: SECOND, contract, current }), error => error.problems.length === 1 && error.problems[0].includes('自带的条目的「潮汐历」'));
-    // 给同一支传新版本不算重名；停用之后再启用另一支也不算。
-    assert.deepEqual(admit(pkgOf(), { id: FIRST, version: 2, contract, current }).warnings, ['这一局里已经有这一支，换成了第 2 版。']);
+    // 给同一支换新版本不算重名；取走之后再启用另一支也不算。
+    assert.deepEqual(admit(pkgOf(), { id: FIRST, version: 2, contract, current }).warnings, ['已经装着这一支，换成了第 2 版。']);
     assert.deepEqual(admit(pkgOf(), { id: SECOND, contract, current: retract(current, FIRST) }).warnings, []);
 });
 

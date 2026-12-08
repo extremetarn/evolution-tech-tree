@@ -92,13 +92,16 @@ async function tavern() {
     const books = new Map();
     // saves 数酒馆的存盘，edits 数知识书的写盘。
     const saves = { ok: true, count: 0, edits: 0 };
+    // document 上的监听：记下挂了什么，好断言插件没有去动输入框。
+    const docHandlers = new Map();
     globalThis.window = globalThis;
     globalThis.document = {
         // 挂上去的元素按 id 也找得到，和真的 DOM 一样。
         getElementById: id => byId.get(id) ?? [...byId.values()].map(host => find(host, node => node.id === id)).find(Boolean) ?? null,
         createElement: () => new El(),
         body: new El(),
-        addEventListener() {}, removeEventListener() {},
+        addEventListener(name, handler) { (docHandlers.get(name) ?? docHandlers.set(name, []).get(name)).push(handler); },
+        removeEventListener() {},
         querySelector: () => null, querySelectorAll: () => [],
     };
     globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -132,7 +135,7 @@ async function tavern() {
     };
     const area = byId.get('extensions_settings2');
     return {
-        byId, listeners, toasts, books, saves, context, fire, name: bookName(KEY),
+        byId, listeners, toasts, books, saves, context, fire, docHandlers, name: bookName(KEY),
         menu: byId.get('extensionsMenu').children[0],
         composer: byId.get('leftSendForm').children[0],
         drawer: area.children[0],
@@ -178,6 +181,8 @@ test('入口', async t => {
             'message_updated', 'message_swipe_deleted']) {
             assert.ok((app.listeners.get(event)?.size ?? 0) >= 1, '没有订阅 ' + event);
         }
+        // 不往输入框里塞东西：document 上什么监听都不挂。
+        assert.deepEqual([...app.docHandlers.keys()], []);
 
         // 打开的是这张卡的会话：知识书备好并绑到会话上。还没开局，书里是空的。
         assert.deepEqual(app.context.chatMetadata.stellarisChatFleet, { key: KEY, name: app.name });
@@ -203,11 +208,14 @@ test('入口', async t => {
         const sources = { chatLore: [], characterLore: [], globalLore: [], personaLore: [] };
         await app.fire('worldInfoEntriesLoaded', sources);
         const names = ['当前科研', '种族与文化'];
-        assert.deepEqual(sources.chatLore.map(entry => entry.jinhuaResident), names);
+        const blues = list => list.filter(entry => entry.jinhuaResident).map(entry => entry.jinhuaResident);
+        assert.deepEqual(blues(sources.chatLore), names);
         const entries = Object.values(app.books.get(app.name).entries);
-        assert.deepEqual(entries.map(entry => entry.jinhuaResident), names);
-        assert.ok(entries.every(entry => entry.constant && !entry.disable && entry.world === undefined));
+        assert.deepEqual(blues(entries), names);
+        assert.ok(entries.filter(entry => entry.jinhuaResident).every(entry => entry.constant && !entry.disable && entry.world === undefined));
         assert.match(entries[0].content, /^【当前科研】/);
+        // 没有启用分支，书里就没有工坊的条目。
+        assert.equal(entries.some(entry => entry.jinhuaWorkshop), false);
         assert.equal(app.saves.edits, 2);
 
         // 再扫一回：条目原样带着，书不动。
@@ -276,7 +284,7 @@ test('入口', async t => {
         assert.ok(!app.books.has(bookName(OTHER)));
     });
 
-    await t.test('启用工坊分支之后扫描世界书：档案、详解与自带条目写进知识书，这一回就带上；停用就撤', async () => {
+    await t.test('启用工坊分支之后扫描世界书：档案、详解与自带条目写进知识书，这一回就带上；快照里没有了就撤', async () => {
         // 回到这张卡的会话。
         app.context.chatId = 'chat-1';
         app.context.characters[1].data = { extensions: { tavern_helper: { scripts: [SCRIPT] } } };
@@ -332,10 +340,89 @@ test('入口', async t => {
         assert.equal(again.chatLore.length, 6);
         assert.equal(app.saves.edits, before);
 
-        // 停用：工坊的条目从书里撤掉，玩家自己写的原样留着。
+        // 最新一楼的快照里没有了这支分支（早先的楼）：工坊的条目从书里撤掉，玩家自己写的原样留着。
         globalThis.Mvu = { getMvuData: () => ({ stat_data: structuredClone(cards) }) };
         const cleared = scan([...again.chatLore]);
         await app.fire('worldInfoEntriesLoaded', cleared);
         assert.deepEqual(flags(app.books.get(app.name).entries), ['当前科研', '种族与文化', '玩家自己写的']);
+    });
+
+    await t.test('创意工坊的模块：装着的分支记在会话的元数据里；开了局重读快照之前，最新一楼缺的那几支补着并进去', async () => {
+        const engine = await import('../engine.mjs');
+        const { branchState, checkBranch, contractOf } = await import('../branch.mjs');
+        const catalog = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8'));
+        const contract = contractOf(catalog, JSON.parse(readFileSync(new URL('../data/tech-tree.json', import.meta.url), 'utf8')));
+        const card = name => JSON.parse(readFileSync(new URL('../../02-开场白与向导/' + name, import.meta.url), 'utf8'));
+        const branch = (name, kiln) => ({
+            format: 'jinhua-branch', schema: 1, meta: { name, summary: '一句话简介。', author: '某作者' },
+            nodes: [{ id: 'kiln', name: kiln, type: 'tech', era: 'settled', lane: 'TECH', cost: 300, requires: [], effects: { 生产力: '小' }, summary: '烧得更匀。' }],
+        });
+        const [ONE, TWO, THREE] = ['a1b2c3d4e5f6', '0f0f0f0f0f0f', 'beefbeefbeef'];
+        const kept = { [ONE]: branchState(ONE, 1, checkBranch(branch('试用分支', '试用窑'), contract)), [TWO]: branchState(TWO, 1, checkBranch(branch('另一支', '另一座窑'), contract)) };
+        const index = engine.indexCatalog(catalog);
+        // MVU 的假货：parseMessage 照插件写来的那一份设 科研.$工坊（卡内脚本受理时就是这样）；take 为假是没受理。
+        const wrote = [];
+        const fake = { take: true };
+        let data = { stat_data: engine.settle(index, card('初始变量.json'), {}).state };
+        globalThis.Mvu = {
+            getMvuData: () => structuredClone(data),
+            parseMessage: async (text, old) => {
+                wrote.push(JSON.parse(/<JSONPatch>\s*([\s\S]*?)\s*<\/JSONPatch>/.exec(text)[1]));
+                const next = structuredClone(old);
+                if (fake.take) next.stat_data.科研.$工坊 = wrote.at(-1)[0].value;
+                return next;
+            },
+            replaceMvuData: async next => { data = next; },
+        };
+        // 变量更新完的那一声之后缓一缓才重读快照。
+        const settled = async () => {
+            await app.fire('mag_variable_update_ended');
+            await new Promise(resolve => setTimeout(resolve, 480));
+        };
+        app.context.chat = [{ is_system: false }];
+        app.context.chatMetadata.jinhuaWorkshop = kept;
+
+        // 还没开局：模块里装着两支，可空白种子上的一笔留不住。什么都不写——落笔那一回由卡内脚本并进来。
+        await settled();
+        assert.deepEqual([wrote.length, data.stat_data.科研.$工坊], [0, {}]);
+
+        // 落笔之后，卡内脚本已经把两支并进了这一局：快照与模块一样，不写。
+        data = { stat_data: engine.settle(index, card('初始变量.json'), { directives: engine.openDirective(card('开局样例.json')) }).state };
+        data.stat_data.科研.$工坊 = structuredClone(kept);
+        await settled();
+        assert.equal(wrote.length, 0);
+
+        // 删掉最新一楼：新的最新一楼是早先算下的快照，一支都没有。重读快照之前补着并进去——只增不减，两支一起回来。
+        data.stat_data.科研.$工坊 = {};
+        await settled();
+        assert.deepEqual([wrote, data.stat_data.科研.$工坊], [[[{ op: 'add', path: '/科研/$工坊', value: kept }]], kept]);
+        // 再来几回：不重复写。
+        await settled();
+        assert.equal(wrote.length, 1);
+
+        // 模块里又启用了一支（在创意工坊里拨的开关），快照里还没有：补的是并进主干之后的那一份。
+        kept[THREE] = branchState(THREE, 1, checkBranch(branch('第三支', '慢轮修坯'), contract));
+        await settled();
+        assert.deepEqual([wrote.length, wrote.at(-1)[0].value, data.stat_data.科研.$工坊], [2, kept, kept]);
+
+        // 卡内脚本没受理：补不进去。同一份不再反复试；插件关着的时候不补，拨回来也不补这一份。
+        fake.take = false;
+        data.stat_data.科研.$工坊 = { [ONE]: kept[ONE] };
+        await settled();
+        await settled();
+        assert.equal(wrote.length, 3);
+        app.check.checked = false;
+        await app.check.fire('change');
+        await tick();
+        await settled();
+        assert.equal(wrote.length, 3);
+        app.check.checked = true;
+        await app.check.fire('change');
+        await tick();
+        fake.take = true;
+        await settled();
+        assert.equal(wrote.length, 3);
+        // 兜底只写快照：模块原样是三支。
+        assert.deepEqual(Object.keys(app.context.chatMetadata.jinhuaWorkshop), [ONE, TWO, THREE]);
     });
 });

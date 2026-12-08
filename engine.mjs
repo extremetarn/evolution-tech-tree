@@ -10,8 +10,9 @@
 // - 结算只看“当前的变量树＋这一回的申报与指令”，不另记历史：同一条消息重放、重生成、切换 swipe，结果都一样。
 // - 开局也是一条指令：创建向导落笔时把玩家的一份数据写进第一句话，结算时照它落笔。开局基线、捏种族的校验
 //   与落笔都在这里算，向导落笔前的预览走的是同一段。
-// - 工坊分支是玩家往树上挂的东西，存在变量树的 科研.$工坊 里，结算时并进索引（indexCatalog 的第二个参数）。
-//   增删它只听玩家话里的一行指令（applyWorkshop），叙事写不进；树上原有的出路、开局基线、阶位都不把它算进去，新芽也不往它上面挂。
+// - 工坊分支是玩家往树上挂的东西，是个独立的模块：这一局装着哪几支记在会话的元数据里，卡内脚本每回结算把它并进
+//   变量树的 科研.$工坊（workshopOf），再并进索引（indexCatalog 的第二个参数）。叙事写不进；
+//   树上原有的出路、开局基线、阶位都不把它算进去，新芽也不往它上面挂。
 
 export const VERSION = '0.2.0';
 
@@ -45,7 +46,6 @@ const LOG_LINES = 60;
 // 一次至多递交几颗芽。
 const SPROUT_BATCH = 2;
 const DIRECTIVE = /^【科研台·(立项|留芽|弃芽|称号)】[ \t]*(\S+?)[ \t]*$/gm;
-const WORKSHOP_DIRECTIVE = /^【科研台·工坊】[ \t]*(启用|停用)[ \t]+([a-z0-9]{12})[ \t]*$/gm;
 
 // ---------- 读取 ----------
 
@@ -177,43 +177,6 @@ export function workshopOk(value) {
 // 一份变量树里启用的工坊节点行，交给 indexCatalog 排在目录后面。
 export function workshopRows(input) {
     return Object.values(workshopOf(input?.科研?.$工坊)).flatMap(branch => branch.节点);
-}
-
-// 玩家的话里关于工坊分支的指令，一行一条：【科研台·工坊】启用 <分支编号>、【科研台·工坊】停用 <分支编号>。
-// 插件启用或停用一支时填进输入框，玩家原样发出；增删这一局启用的分支在 applyWorkshop。
-export function parseWorkshop(text) {
-    const out = [];
-    for (const match of str(text).matchAll(WORKSHOP_DIRECTIVE)) out.push({ op: match[1], id: match[2] });
-    return out;
-}
-
-export const workshopDirective = (op, id) => `【科研台·工坊】${op} ${id}`;
-
-// 照玩家话里的指令算出这一局启用的分支：从 input.科研.$工坊 出发，增删之后的那一份，连同记下的几笔。
-// known 是这段会话存下来的分支内容（分支编号 → 清单里的那一份）：插件启用一支时存进会话的元数据，指令被受理时照编号取内容。
-// 指令进了聊天记录，往后重演到这里，这一步照样成立。取不到内容的、这一局装不下的，记一笔、不受理。
-// 记下的几笔由调用处放进这一回的结算记录。
-export function applyWorkshop(input, ops, known = {}) {
-    const notes = [];
-    const list = workshopOf(input?.科研?.$工坊);
-    for (const { op, id } of Array.isArray(ops) ? ops : []) {
-        if (op === '停用') {
-            if (!(id in list)) continue;
-            notes.push({ level: 'info', text: `工坊：停用「${list[id].名}」。` });
-            delete list[id];
-            continue;
-        }
-        const kept = workshopOf({ [id]: known?.[id] })[id];
-        if (!kept) {
-            notes.push({ level: 'reject', text: `工坊分支「${id}」未受理：这段会话里没有存下它的内容，到创意工坊里重新启用。` });
-        } else if (!workshopOk({ ...list, [id]: kept })) {
-            notes.push({ level: 'reject', text: `工坊分支「${kept.名}」未受理：这一局的工坊分支已经满了（至多 ${WORKSHOP.branches} 支、${WORKSHOP.nodes} 个节点、${WORKSHOP.size / 10000} 万字）。` });
-        } else {
-            notes.push({ level: 'info', text: `工坊：启用「${kept.名}」（第 ${kept.版本} 版，${kept.节点.length} 个节点）。` });
-            list[id] = kept;
-        }
-    }
-    return { list: workshopOf(list), notes };
 }
 
 // ---------- 目录 ----------

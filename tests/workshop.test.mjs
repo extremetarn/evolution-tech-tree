@@ -1,15 +1,14 @@
 // 工坊分支并进规则引擎的单元测试：node --test tests/*.test.mjs
 //
-// 索引怎么收工坊的行、变量树里的工坊清单怎么规范化、插件写来的清单收不收、玩家话里的指令怎么增删分支、工坊节点照常立项研究、
-// 停用之后清树、出路与开局基线不算它、新芽不往它上面挂。数据用插件自带的 data/，变量树用卡的那一份。
+// 索引怎么收工坊的行、变量树里的工坊清单怎么规范化、插件写来的清单收不收、工坊节点照常立项研究、
+// 清单里不再有的分支怎么清树、出路与开局基线不算它、新芽不往它上面挂。数据用插件自带的 data/，变量树用卡的那一份。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { branchState, checkBranch, contractOf } from '../branch.mjs';
 import {
-    applyWorkshop, diff, exitProgress, indexCatalog, nodeStates, normalize, openDirective, opening, parseDirectives, parseWorkshop, settle, workshopDirective,
-    workshopOk, workshopOf, workshopRows,
+    diff, exitProgress, indexCatalog, nodeStates, normalize, openDirective, opening, parseDirectives, settle, workshopOk, workshopOf, workshopRows,
 } from '../engine.mjs';
 import { eraBoard } from '../era.mjs';
 
@@ -320,60 +319,6 @@ test('新芽不往工坊节点上挂；名字不与工坊的重复', () => {
         '新芽「试用学派」未入册：名称与树上已有的东西重复。',
     ]);
     assert.deepEqual(rejected(round(g, state, { 新芽: [{ ...council, 名称: '大窑', 父节点: WS.kiln }] })), ['新芽「大窑」未入册：父节点「试用窑」还没有掌握。']);
-});
-
-test('指令：玩家话里的一行启停工坊分支，内容取自这段会话存下来的那一份', () => {
-    const line = workshopDirective('启用', ID);
-    assert.equal(line, `【科研台·工坊】启用 ${ID}`);
-    assert.equal(workshopDirective('停用', ID), `【科研台·工坊】停用 ${ID}`);
-    assert.deepEqual(parseWorkshop(`就这么办。\n${line}\n【科研台·工坊】停用 ${ID}\n【科研台·工坊】停用 ABC\n【科研台·工坊】启用 ${ID}0\n【科研台·工坊】换掉 ${ID}`), [
-        { op: '启用', id: ID },
-        { op: '停用', id: ID },
-    ]);
-    assert.deepEqual(parseWorkshop(undefined), []);
-    assert.deepEqual(parseWorkshop(''), []);
-    // 别的指令认不出工坊这一行，工坊的也认不出别的。
-    assert.deepEqual(parseDirectives(line), []);
-    assert.deepEqual(parseWorkshop(`【科研台·立项】${ID}\n【科研台·开局】{}`), []);
-
-    const settled = settle(index, seed(), { directives: openDirective(sample()) }).state;
-    const OTHER = '0f0f0f0f0f0f';
-    const holding = ($工坊) => ({ ...structuredClone(settled), 科研: { ...structuredClone(settled.科研), $工坊 } });
-    const known = { [ID]: branch() };
-    // 启用：内容从存下来的那一份取，进了清单；记下的几笔排在结算记录最前面。
-    const first = applyWorkshop(settled, [{ op: '启用', id: ID }], known);
-    assert.deepEqual([first.list, first.notes], [overlay(), [{ level: 'info', text: '工坊：启用「试用分支」（第 3 版，4 个节点）。' }]]);
-    assert.equal(ready(settle(grafted(holding(first.list)), holding(first.list)).state).includes(WS.kiln), true);
-    assert.equal(settle(index, settled, { notes: first.notes }).state.科研.$日志[0], '[记] 工坊：启用「试用分支」（第 3 版，4 个节点）。');
-    // 原样再办一遍：清单不变，仍记一笔（这一行是玩家的意思）。存下来的内容换了版本，就换上新的。
-    const again = applyWorkshop(holding(first.list), [{ op: '启用', id: ID }], known);
-    assert.deepEqual([again.list, again.notes], [overlay(), first.notes]);
-    const newer = applyWorkshop(holding(first.list), [{ op: '启用', id: ID }], { [ID]: branchState(ID, 4, checkBranch(pkg(), contract)) });
-    assert.deepEqual([newer.list[ID].版本, newer.notes], [4, [{ level: 'info', text: '工坊：启用「试用分支」（第 4 版，4 个节点）。' }]]);
-    // 没有存下内容的：不受理，记下缘由，清单原样。
-    const missing = { level: 'reject', text: `工坊分支「${OTHER}」未受理：这段会话里没有存下它的内容，到创意工坊里重新启用。` };
-    assert.deepEqual(applyWorkshop(settled, [{ op: '启用', id: OTHER }], known), { list: {}, notes: [missing] });
-    assert.deepEqual(applyWorkshop(holding(first.list), [{ op: '启用', id: OTHER }], known), { list: first.list, notes: [missing] });
-    assert.deepEqual(applyWorkshop(settled, [{ op: '启用', id: ID }]), { list: {}, notes: [{ ...missing, text: missing.text.replace(OTHER, ID) }] });
-    // 存下来的内容不成样子：一样不受理。
-    assert.deepEqual(applyWorkshop(settled, [{ op: '启用', id: ID }], { [ID]: { 名: '坏的' } }).notes, [{ ...missing, text: missing.text.replace(OTHER, ID) }]);
-    // 停用：从清单里拿掉，记一笔；本来就没有的不记。
-    assert.deepEqual(applyWorkshop(holding(overlay()), [{ op: '停用', id: ID }, { op: '停用', id: OTHER }]), { list: {}, notes: [{ level: 'info', text: '工坊：停用「试用分支」。' }] });
-    // 同一条话里先停后启：还在。
-    assert.deepEqual(applyWorkshop(holding(overlay()), [{ op: '停用', id: ID }, { op: '启用', id: ID }], known).list, overlay());
-    // 装满了：第 13 支不受理。
-    const full = {};
-    for (let at = 0; at < 12; at++) full[at.toString(16).padStart(12, '0')] = branchState(at.toString(16).padStart(12, '0'), 1, checkBranch(pkg(), contract));
-    assert.equal(workshopOk(full), true);
-    const crowded = applyWorkshop(holding(full), [{ op: '启用', id: ID }], known);
-    assert.deepEqual([crowded.list, crowded.notes], [full, [{ level: 'reject', text: '工坊分支「试用分支」未受理：这一局的工坊分支已经满了（至多 12 支、240 个节点、40 万字）。' }]]);
-    // 不动传进来的变量树；没有指令时原样交回。
-    const untouched = holding(overlay());
-    const copy = structuredClone(untouched);
-    assert.deepEqual(applyWorkshop(untouched, [], known), { list: overlay(), notes: [] });
-    assert.deepEqual(applyWorkshop(untouched, undefined, known), { list: overlay(), notes: [] });
-    applyWorkshop(untouched, [{ op: '停用', id: ID }], known);
-    assert.deepEqual(untouched, copy);
 });
 
 test('时代盘：工坊的节点画在它的泳道上，出路照树上原有的算', () => {

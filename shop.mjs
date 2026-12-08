@@ -4,11 +4,13 @@
 // 一支分支排成什么样在 shop-model.mjs。
 //
 //   浏览   搜索、类别、排序、翻页；点「看详情」在右边读这一支的说明、节点与自带的条目
-//   已启用 这一局启用了哪几支、停用、早先启用过的（换了一局可以一键带进来）、从文件启用
+//   已启用 这一局装着哪几支、开关、早先启用过的（换了一局可以一键带进来）、从文件启用
 //   导出   挑这一局留下的新枝 → 一支分支 → 下载成文件，或传到工坊
 //   设置   工坊地址、作者名、作者密钥；放在右边那一栏，左边的列表照常可用
 //
-// 启用与停用之后请时代盘重读快照：分支的节点跟着出现在盘上，知识书里的条目也对齐了。
+// 每一支分支一个开关。还没开局（时代盘上是一颗种子）这里照常能进，开关随便拨：装着的分支落笔的时候跟着进这一局。
+// 开了局只能再开：已经开着的锁上，取不下，也不换版本。
+// 启用之后请时代盘重读快照：分支的节点跟着出现在盘上，知识书里的条目也对齐了（记法见 workshop.mjs）。
 
 import * as Engine from './engine.mjs';
 import { LIMITS } from './branch.mjs';
@@ -61,8 +63,12 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         counts: Object.fromEntries([...host.querySelectorAll('[data-count]')].map(node => [node.dataset.count, node])),
     };
 
-    // 插件自带的数据；开没开局；这一刻的变量树。后两样由时代盘每次重读快照时送过来。
+    // 插件自带的数据；这一刻的变量树。后者由时代盘每次重读快照时送过来。
     let data = null;
+    // 这一会话的处境，时代盘每回送过来：seed 是这张卡、还没开局；live 是开了局；other 是打开的不是这张卡；
+    // loading 是还没读出来。能拨开关的是 seed 与 live；live 里已经开着的分支锁上。
+    // ready 是开了局、时代盘认得出这一局的时代。
+    let phase = 'loading';
     let ready = false;
     let tree = null;
     let tab = 'browse';
@@ -173,21 +179,42 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         for (const node of [ui.main, ui.side, ...ui.tabs]) node.inert = on;
     }
 
-    const enabledNow = () => Engine.workshopOf(tree?.科研?.$工坊);
+    const fresh = () => phase === 'seed';
+    const usable = () => fresh() || ready;
+    // 这一刻这一局装着的清单：变量树里已经并进来的，加上模块里装着的（还没开局时前一半是空的）。
+    const enabledNow = () => Engine.workshopOf({ ...tree?.科研?.$工坊, ...workshop.loaded() });
     const serverOf = () => workshop.settings().server;
 
-    // 这一刻这一局里启用的清单。
+    // 这一刻这一局装着的分支。
     const stateOf = id => enabledNow()[id];
 
-    // 启用、更新、停用：跟着这一局里这一支的状态变。item 是工坊列表上的那一条（编号、版本、名字）。
+    // 分支现在启用不了的原因，一句话；启用得了是空串。
+    const whyNot = () => (phase === 'other' ? '打开的不是《进化长征》，分支启用不进来。' : '认不出这一局的时代，分支启用不了。');
+    // 开了局之后锁上的那一档要说的话。
+    const LOCKED = '开了局只能再开：这一支留在这一局里，取不下，也不换版本。要换装哪几支，新开一局。';
+    const LOCK_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+
+    // 锁上的开关：看得见，拨不动。
+    function held(text, key) {
+        const control = marked(text, () => {}, 'jh-action is-locked', key);
+        control.disabled = true;
+        control.title = LOCKED;
+        control.insertAdjacentHTML('afterbegin', LOCK_ICON);
+        return control;
+    }
+
+    // 每一支分支一个开关，跟着这一局里这一支的状态变。item 是工坊列表上的那一条（编号、版本、名字）。
+    // 还没开局随便拨：启用、停用、更新到工坊上的版本。开了局只能再开：已经开着这一支的，开关锁上。
     function switchButtons(item) {
         const state = stateOf(item.id);
         if (state && state.版本 === item.version) {
-            return [marked('停用', () => disable(item.id), 'jh-action', 'drop-' + item.id)];
+            return [fresh() ? marked('停用', () => disable(item.id), 'jh-action', 'drop-' + item.id) : held('这一局里开着', 'held-' + item.id)];
         }
+        // 开了局，这一局里已经开着这一支的另一个版本：换不了。
+        const locked = Boolean(state) && !fresh();
         const add = marked(state ? `更新到第 ${item.version} 版` : '启用到这一局', () => enable({ id: item.id }), 'jh-action jh-primary', 'add-' + item.id);
-        add.disabled = !ready;
-        add.title = ready ? '' : '这一局还没开局：故事从创建向导落笔之后，才能把分支启用到这一局。';
+        add.disabled = !usable() || locked;
+        add.title = locked ? LOCKED : usable() ? '' : whyNot();
         return [add];
     }
 
@@ -208,8 +235,13 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         }
         ui.server.textContent = where;
         ui.server.title = settings.server;
-        ui.note.hidden = ready;
-        ui.note.textContent = '这一局还没开局：分支照常能浏览，故事从创建向导落笔之后才能启用到这一局。';
+        // 顶上那一行：有话要说才出现。
+        const note = phase === 'other' ? '打开的不是《进化长征》：这里只看得见分支，启用不进来。'
+            : fresh() ? '故事还没开始：现在启用、停用都随你，装着的分支落笔的时候跟着进这一局。'
+                : phase === 'live' && !ready ? '认不出这一局的时代，分支启用不了。'
+                    : phase === 'live' ? '故事已经开始：分支启用之后就留在这一局里，取不下，也不换版本。' : '';
+        ui.note.hidden = !note;
+        ui.note.textContent = note;
         const count = Object.keys(enabledNow()).length;
         ui.counts.enabled.textContent = String(count);
         ui.counts.enabled.hidden = !count;
@@ -288,7 +320,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         const card = element('li', '', 'jh-shop-card');
         const head = element('div', '', 'jh-shop-card-head');
         head.append(element('strong', item.name), badge(item.kind));
-        if (state) head.append(element('span', `这一局里 · 第 ${state.版本} 版`, 'jh-tag is-on'));
+        if (state) head.append(element('span', `${fresh() ? '落笔时带上' : '这一局里'} · 第 ${state.版本} 版`, 'jh-tag is-on'));
         const actions = element('div', '', 'jh-shop-card-actions');
         actions.append(marked('看详情', () => showDetail(item), 'jh-action', 'look-' + item.id), ...switchButtons(item));
         card.append(
@@ -564,7 +596,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
 
     // 启用一支到这一局。target 是工坊上的一支（编号，也许还带着它在哪个工坊），或者是一份读进来的分支包。
     async function enable(target) {
-        if (busy || !ready) return;
+        if (busy || !usable()) return;
         const back = place();
         lock(true);
         try {
@@ -573,7 +605,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             let branch = target.branch;
             if (!pkg) ({ branch, pkg } = await createWorkshopApi({ server }).branch(target.id));
             const service = await workshop.open();
-            const { warnings, said } = await service.enable(pkg, { id: branch.id, version: branch.version });
+            const { warnings } = await service.enable(pkg, { id: branch.id, version: branch.version });
             // 记进「早先启用过的」只是顺手的事：存不下也不算启用失败。
             try {
                 await workshop.save({ recent: remember(workshop.recent(), { id: branch.id, version: branch.version, name: branch.name, author: branch.author, server }) });
@@ -581,9 +613,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
                 console.warn(NAME, error);
             }
             hideReport();
-            // 没有要提醒的事就过一会儿自己收起；有（对着另一版树做的、指令没填进输入框）就留着等玩家看。
-            const done = `已启用「${branch.name}」（第 ${branch.version} 版，${pkg.nodes.length} 个节点）：它的节点、档案与详解写进了这一局的知识书。`;
-            notice(`${done}${said ? '指令已填进输入框，随你的下一句发出。' : ''}${warnings.join(' ')}`, warnings.length ? 0 : 9000, true);
+            // 没有要提醒的事就过一会儿自己收起；有（对着另一版树做的、这一回没写进变量）就留着等玩家看。
+            const done = `已启用「${branch.name}」（第 ${branch.version} 版，${pkg.nodes.length} 个节点）：${fresh() ? '落笔的时候它跟着进这一局。' : '它的节点、档案与详解进了这一局。'}`;
+            notice(done + warnings.join(' '), warnings.length ? 0 : 9000, true);
             await onEnabled();
         } catch (error) {
             fail('没有启用', error);
@@ -601,9 +633,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         lock(true);
         try {
             const name = stateOf(id)?.名 ?? id;
-            const { warnings, said } = await (await workshop.open()).disable(id);
+            await (await workshop.open()).disable(id);
             hideReport();
-            notice(`已停用「${name}」：它的节点、档案与详解从这一局里撤下。${said ? '指令已填进输入框，随你的下一句发出。' : ''}${warnings.join(' ')}`, warnings.length ? 0 : 7000, true);
+            notice(`已停用「${name}」：落笔时不再带它。`, 7000, true);
             await onEnabled();
         } catch (error) {
             fail('没有停用', error);
@@ -644,7 +676,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     function renderEnabled() {
         const main = ui.main;
         main.replaceChildren();
-        main.append(element('p', '启用的分支跟着这一局走：它的节点出现在时代盘上，档案与详解写进这一局的知识书。换了一局，要重新启用。', 'jh-hint'));
+        main.append(element('p', fresh()
+            ? '现在启用的分支跟着这一局走：落笔之后，它的节点出现在时代盘上，档案与详解写进这一局的知识书。'
+            : '启用的分支跟着这一局走：它的节点出现在时代盘上，档案与详解写进这一局的知识书。开了局只能再开，取不下；换了一局，要重新启用。', 'jh-hint'));
         parts.enabled = element('div', '', 'jh-shop-stack');
         main.append(parts.enabled);
         drawEnabled();
@@ -658,26 +692,24 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             const entries = Object.entries(enabledNow());
             const total = entries.reduce((sum, [, item]) => sum + item.节点.length, 0);
             const cards = element('ul', '', 'jh-shop-list');
-            if (!entries.length) cards.append(stateBox('这一局还没有启用工坊的分支。'));
+            if (!entries.length) cards.append(stateBox(fresh() ? '还没有启用的分支。' : '这一局还没有启用工坊的分支。'));
             for (const [id, item] of entries) {
                 const card = element('li', '', 'jh-shop-card');
                 const head = element('div', '', 'jh-shop-card-head');
                 head.append(element('strong', item.名), badge(item.类型));
                 const actions = element('div', '', 'jh-shop-card-actions');
-                actions.append(
-                    marked('在盘上看', () => toBoard(item.节点.map(row => row[0]), item.名), 'jh-action', 'look-' + id),
-                    marked('停用', () => disable(id), 'jh-action', 'drop-' + id),
-                );
-                card.append(head, element('p', joins([item.作者, `第 ${item.版本} 版`, `${item.节点.length} 个节点`]), 'jh-sprout-note'));
+                // 还没开局时盘还没长出来，没有什么可看的。
+                if (!fresh()) actions.append(marked('在盘上看', () => toBoard(item.节点.map(row => row[0]), item.名), 'jh-action', 'look-' + id));
+                actions.append(fresh() ? marked('停用', () => disable(id), 'jh-action', 'drop-' + id) : held('这一局里开着', 'held-' + id));
+                card.append(head, element('p', joins([item.作者, `第 ${item.版本} 版`, `${item.节点.length} 个节点`, fresh() ? '落笔时带上' : '']), 'jh-sprout-note'));
                 if (item.简介) card.append(element('p', item.简介, 'jh-shop-summary'));
                 card.append(actions);
                 cards.append(card);
             }
             const count = element('p', '', 'jh-shop-count');
             count.setAttribute('role', 'status');
-            count.textContent = entries.length
-                ? `这一局启用了 ${entries.length} 支分支，共 ${total} 个节点（至多 ${Engine.WORKSHOP.branches} 支、${Engine.WORKSHOP.nodes} 个节点）。`
-                : '';
+            count.textContent = !entries.length ? ''
+                : `${fresh() ? '落笔时带上' : '这一局启用了'} ${entries.length} 支分支，共 ${total} 个节点（至多 ${Engine.WORKSHOP.branches} 支、${Engine.WORKSHOP.nodes} 个节点）。`;
             const earlier = group('早先启用过的');
             const recent = workshop.recent();
             if (!recent.length) earlier.append(element('p', '启用过的分支记在这里：换了一局，点一下就带进来。', 'jh-empty'));
@@ -708,10 +740,12 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         const row = element('li', '', 'jh-shop-row');
         row.append(element('strong', item.name || item.id), element('span', joins([item.author, `第 ${item.version} 版`]), 'jh-sprout-note'));
         const actions = element('div', '', 'jh-shop-actions');
-        const add = marked(on && on.版本 === item.version ? `这一局里已是第 ${on.版本} 版` : on ? `更新到第 ${item.version} 版` : '启用到这一局',
+        // 开了局，这一局里已经开着这一支的另一个版本：换不了。
+        const locked = Boolean(on) && !fresh() && on.版本 !== item.version;
+        const add = marked(on && on.版本 === item.version ? `${fresh() ? '落笔时带上' : '这一局里'}已是第 ${on.版本} 版` : on ? `更新到第 ${item.version} 版` : '启用到这一局',
             () => enable({ id: item.id, server: item.server }), 'jh-action jh-primary', 'recent-add-' + item.id);
-        add.disabled = !ready || Boolean(on && on.版本 === item.version);
-        add.title = ready ? '' : '这一局还没开局：故事从创建向导落笔之后，才能把分支启用到这一局。';
+        add.disabled = !usable() || Boolean(on && on.版本 === item.version) || locked;
+        add.title = locked ? LOCKED : usable() ? '' : whyNot();
         actions.append(add, marked('忘掉', () => forget(item.id), 'jh-action', 'recent-forget-' + item.id));
         row.append(actions);
         return row;
@@ -921,14 +955,17 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         if (tab === 'browse') void loadBrowse();
     }
 
-    // 时代盘每回重读快照之后送来最新的：开没开局、这一刻的变量树。只重画跟着变的那几块。
-    function update({ ready: on, tree: next }) {
+    // 时代盘每回重读快照之后送来最新的：这一会儿是什么处境、这一刻的变量树。只重画跟着变的那几块。
+    function update({ ready: on, tree: next, phase: place = 'loading' }) {
+        // 还没开局与开了局之间换了：已启用那一页开头的话与开关也跟着换。
+        const flip = phase !== place;
         ready = on;
         tree = next;
+        phase = place;
         if (!data || host.hidden) return;
         drawFrame();
         if (tab === 'browse' && parts.list) keepFocus(parts.list, drawBrowse);
-        if (tab === 'enabled') drawEnabled();
+        if (tab === 'enabled') (flip ? renderEnabled : drawEnabled)();
         if (tab === 'export' && parts.pick) {
             adopt();
             drawPicks();

@@ -6,7 +6,8 @@
 //
 //   设置   工坊地址、作者名与作者密钥，存在酒馆的扩展设置里；另有最近启用过的几支
 //   往来   列表、详情、上传、举报；超时与错误都翻成给玩家看的话
-//   启用   核对（与服务端同一套规矩）→ 并进这一局的 科研.$工坊 → 经 MVU 写进变量树，另有一行指令填进输入框
+//   启用   核对（与服务端同一套规矩）→ 记进这一局的模块（会话的元数据，每支一个开关）→ 开了局的另把并进主干的那一份
+//         经 MVU 写进最新一楼的快照；往后每回结算，卡内脚本把模块并进 科研.$工坊
 //   导出   这一局长出来的新枝 → 一支分支包
 
 import * as Engine from './engine.mjs';
@@ -216,8 +217,8 @@ function clashesOf(checked, current, id) {
     return out;
 }
 
-// 启用一支分支之前的核对：格式与规矩（与服务端同一套），再看这一局还装不装得下、跟已经启用的重不重名。
-// current 是这一局已经启用的那一份；通不过的抛出缘由，通过的返回写进变量树的整份清单与几句提醒。
+// 启用一支分支之前的核对：格式与规矩（与服务端同一套），再看这一局还装不装得下、跟已经装着的重不重名。
+// current 是这一局已经装着的那一份；通不过的抛出缘由，通过的返回整份清单与几句提醒。
 export function admit(pkg, { id, version = 1, contract, current = {} }) {
     if (!ID_PATTERN.test(String(id))) throw new Refused('分支的编号不对，启用不了。');
     const source = readPackage(pkg);
@@ -230,13 +231,13 @@ export function admit(pkg, { id, version = 1, contract, current = {} }) {
     const merged = { ...current, [id]: branchState(id, version, checked) };
     // 并进去规范化时要是有东西被丢掉，就是这一局装不下了：分支数、节点数或整份的大小到了上限。
     if (!Engine.workshopOk(merged)) {
-        throw new Refused(`这一局的工坊分支已经满了（至多 ${Engine.WORKSHOP.branches} 支、${Engine.WORKSHOP.nodes} 个节点、${Engine.WORKSHOP.size / 10000} 万字），先停用几支再试。`);
+        throw new Refused(`这一局的工坊分支已经满了（至多 ${Engine.WORKSHOP.branches} 支、${Engine.WORKSHOP.nodes} 个节点、${Engine.WORKSHOP.size / 10000} 万字）。`);
     }
     const next = Engine.workshopOf(merged);
     const warnings = [];
     const made = String(source.meta?.contract ?? '').trim();
     if (made && made !== contract.build) warnings.push(`这支分支是对着另一版树（${made}）做的，个别前置或词条可能对不上。`);
-    if (id in current) warnings.push(`这一局里已经有这一支，换成了第 ${version} 版。`);
+    if (id in current) warnings.push(current[id]?.版本 === version ? '这一局里已经装着这一支。' : `已经装着这一支，换成了第 ${version} 版。`);
     return { list: next, warnings, checked };
 }
 
@@ -247,71 +248,79 @@ export function retract(current, id) {
     return next;
 }
 
-// 这一刻这一局启用的清单：从一份快照里读出来，规范成规定的样子。
+// 这一刻变量树里并进来的清单：从一份快照里读出来，规范成规定的样子。
 export function enabledOf(statData) {
     return Engine.workshopOf(statData?.科研?.$工坊);
 }
 
-// 启用、更新、停用都走这里：并好清单，经 MVU 整份写进 科研.$工坊，再把知识书里的条目对齐。
-// add 是 insert 的意思：键还没有的旧局里也写得进，已经有了就覆盖。
-//
-// 每一步另有一行指令随玩家的话进聊天记录（【科研台·工坊】启用／停用 <编号>），卡内脚本结算时照指令再办一遍。
-// MVU 给新的一楼、新的一个 swipe 算快照，是从上一楼的快照起算的：只写在楼层上的这一笔，最新一楼重新生成之后就带不过去。
-// 启用的那支内容先存进这段会话（chat.keep），指令照编号取内容，日后的重演也取得到。chat 的四样：
-//   keep(id, state)   把一支分支的内容存进这段会话；存不下就抛出
-//   stored()          这段会话存下来的分支内容（编号 → 那一份）
-//   say(line)         把一行指令填进输入框；填不进去就抛出
-//   pending()         输入框里还挂着的工坊指令
+// 启用、停用与兜底都走这里。创意工坊是个独立的模块：这一局装着哪几支、每支的内容记在会话的元数据里，每支一个开关。
+//   还没开局   开关只动模块。这一局还没有写得住的快照（第 0 楼上的那一笔，载入时就没了），装着的分支落笔那一回
+//              由卡内脚本并进这一局。启用、停用、换成工坊上的新版本都随你。
+//   开了局     启用：先记进模块，再把并进主干的那一份经 MVU 写进最新一楼的快照，时代盘与知识书当下就对得上；
+//              往后每回结算卡内脚本照样把模块并进来，删楼、换 swipe 也不走样。只能再开：取不下，也不换版本——
+//              分支的节点也许已经研究了一半、长在叙事里，中途撤走或换掉，故事就接不上。要换装哪几支，新开一局。
+// chat 是模块记在会话里的几样（读写会话的元数据在 index.js）：
+//   stored()        这段会话装着的分支内容（编号 → 那一份）
+//   keep(id, state) 把一支分支的内容存进这段会话；存不下就抛出
+//   drop(id)        把一支分支从这段会话里去掉
 export function createWorkshop({ link, contract, current, sync, chat = {} }) {
-    async function commit(list) {
-        await link.write([{ op: 'add', path: '/科研/$工坊', value: list }]);
-        await sync?.();
-        return list;
-    }
-
     const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
+    const stored = () => chat.stored?.() ?? {};
+    // 这一局开没开局：快照上写着时代就是开了。
+    const opened = () => {
+        const statData = link.read?.()?.data.stat_data;
+        return Boolean(String(statData?.科研?.$时代 ?? '') || String(statData?.文明?.时代 ?? ''));
+    };
+    // 并进主干之后的那一份：变量树里已经有的，加上模块里装着的（同一支以模块为准）。
+    const merged = () => Engine.workshopOf({ ...current(), ...stored() });
+    // 上一回没写进去的那一份：兜底的那一道（merge）遇上同一份不再反复试，等模块或快照变了再说。
+    let missed = '';
 
-    // 把这一步的指令填进输入框。填不进去（酒馆正在生成之类）时变量已经写进去了，只是这一步还没有进聊天记录：
-    // 提醒玩家自己把那一行发出去。
-    async function say(op, id) {
-        const line = Engine.workshopDirective(op, id);
+    // 把一份清单经 MVU 写进最新一楼的快照，再把知识书里的条目对齐。
+    // add 是 insert 的意思：键还没有的旧局里也写得进，已经有了就覆盖。返回没写进去的缘由，写进去了是空串。
+    async function commit(list) {
+        missed = JSON.stringify(list);
         try {
-            await chat.say?.(line);
-            return [];
+            await link.write([{ op: 'add', path: '/科研/$工坊', value: list }]);
         } catch (error) {
             console.warn(NAME, error);
-            return [`指令「${line}」没能填进输入框（${error.message}）：把它自己填进输入框、随下一句发出；不然重新生成最新一楼之后，这一步要再做一次。`];
+            return error.message;
         }
+        await sync?.();
+        if (same(list, current())) missed = '';
+        return missed ? '卡内脚本没有受理' : '';
     }
 
     return {
-        enable: async (pkg, { id, version }) => {
-            const { list, warnings } = admit(pkg, { id, version, contract, current: current() });
+        enable: async (pkg, { id, version = 1 }) => {
+            const live = opened();
+            const before = live ? merged() : Engine.workshopOf(stored());
+            if (live && before[id] && before[id].版本 !== version) {
+                throw new Refused(`这一局里已经开着「${before[id].名}」的第 ${before[id].版本} 版。开了局只能再开，不换版本：要用第 ${version} 版，新开一局。`);
+            }
+            const { list, warnings } = admit(pkg, { id, version, contract, current: before });
             await chat.keep?.(id, list[id]);
-            await commit(list);
-            const extra = await say('启用', id);
-            return { list, warnings: [...warnings, ...extra], said: !extra.length };
+            // 开了局：让盘面当下就对得上。写不进去也不算启用失败——这一支已经在模块里了，下一回结算卡内脚本照样并进来。
+            if (live && !same(list, current())) {
+                const why = await commit(list);
+                if (why) warnings.push(`这一局的变量这一回没有写进去（${why}）：这一支已经装在这一局里，下一回结算时并进来。`);
+            }
+            return { list, warnings };
         },
         disable: async id => {
-            const before = current();
-            if (!(id in before)) return { list: before, warnings: [], said: true };
-            const list = retract(before, id);
-            await commit(list);
-            const extra = await say('停用', id);
-            return { list, warnings: extra, said: !extra.length };
+            if (opened()) throw new Refused('开了局只能再开，分支取不下：要换装哪几支，新开一局。');
+            await chat.drop?.(id);
+            return retract(Engine.workshopOf(stored()), id);
         },
 
-        // 输入框里还挂着工坊的指令、而这一局的快照对不上：启用或停用之后，最新那一楼被重新生成或切换了 swipe，
-        // 新的一份快照从上一楼起算，这一笔没带过来。照输入框里的指令把快照补回来；指令留着，随下一句进了聊天记录才算落定。
-        // 返回有没有补写过。
-        async catchUp() {
-            const ops = chat.pending?.() ?? [];
-            if (!ops.length || (link.read && !link.read())) return false;
-            const before = current();
-            const { list } = Engine.applyWorkshop({ 科研: { $工坊: before } }, ops, chat.stored?.() ?? {});
-            if (same(list, before)) return false;
-            await commit(list);
-            return true;
+        // 兜一道（index.js 的 alignModule 每回重读快照之前调）：这一局开着、模块里装着而最新一楼的快照里没有的，补着并进去。
+        // 删楼之后最新一楼是早先算下的快照，这一道用得上。写不进去的同一份不反复试；玩家打开面板时再来一回（retry）。
+        // 返回有没有写进去。
+        async merge(retry = false) {
+            if (!opened()) return false;
+            const wanted = merged();
+            if ((!retry && missed === JSON.stringify(wanted)) || same(current(), wanted)) return false;
+            return !(await commit(wanted));
         },
     };
 }

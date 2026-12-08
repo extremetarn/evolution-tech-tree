@@ -3,10 +3,11 @@
 // 装上之后做五件事：
 //   入口   输入框旁的 ✧、扩展菜单里的「进化科研台」、扩展设置里的打开按钮，三处开的是同一块面板
 //   开关   标题栏与扩展设置里各有一个；关掉之后入口收起、写过的条目撤下，不再往会话里写入任何东西
-//   面板   属于本卡的会话里是时代盘与创意工坊；还没开局，或打开的不是这张卡，时代盘上只画一颗种子（见 board.mjs）
+//   面板   属于本卡的会话里是时代盘与创意工坊；还没开局是种子加创意工坊的入口，打开的不是这张卡只有一颗种子（见 board.mjs）
 //   条目   每次扫描世界书时按最新快照重算常驻条目与工坊的条目，写进本会话的知识书
 //          （见 resident.mjs、workshop-lore.mjs 与 lorebook.mjs）
-//   工坊   启用一支分支时把内容存进会话的元数据、一行指令填进输入框；输入框里还挂着的指令与快照对不上时补写（见 workshop.mjs）
+//   工坊   创意工坊是个独立的模块：这一局装着哪几支记在会话的元数据里，开了局由卡内脚本每回结算并进变量树（见 workshop.mjs）；
+//          这里管开关——开局前随便开关，开了局只能再开——并让盘面当下就对得上
 //
 // 面板开着的时候，每条消息渲染完、变量更新完都会重读快照。
 
@@ -14,7 +15,7 @@ import { createEraBoard } from './board.mjs';
 import * as Engine from './engine.mjs';
 import { cardBuild, indexFor, loadCatalog } from './catalog.mjs';
 import { createLoreStore } from './lorebook.mjs';
-import { appendDirective, createMvuLink } from './mvu-link.mjs';
+import { createMvuLink } from './mvu-link.mjs';
 import { createPower } from './power.mjs';
 import { clearResident, putResident, residentEntry, residentTexts } from './resident.mjs';
 import { createWorkshop, enabledOf, readRecent, readWorkshop, writeRecent, writeWorkshop } from './workshop.mjs';
@@ -22,12 +23,26 @@ import { WORKSHOP_FLAG, clearWorkshop, putWorkshop, workshopEntries, workshopEnt
 
 const NAME = '进化科研台';
 const KEY = 'jinhuaTechTree';
-// 这段会话存下来的工坊分支放在会话元数据的这一项（分支编号 → 清单里的那一份），跟着聊天文件走：
-// 玩家话里的那行指令与日后的重演照编号从这里取内容。
+// 创意工坊的模块：这段会话装着的分支放在会话元数据的这一项（分支编号 → 清单里的那一份），跟着聊天文件走。
+// 卡内脚本每回结算照它把分支并进 科研.$工坊。
 const STORE = 'jinhuaWorkshop';
 const persist = context => import('/script.js').then(module => module.saveSettings());
-const inputBox = () => globalThis.document?.querySelector?.('#send_textarea') ?? null;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// 会话的元数据：没有打开的会话、或者还没有这一栏时是空的。
+const metadata = () => {
+    const stored = getConversation().context.chatMetadata;
+    return isObject(stored) ? stored : {};
+};
+
+// 往会话的元数据里记东西之前：没有打开的会话就记不了；存分支的那一栏不在就建。
+function openStore() {
+    const { context, key } = getConversation();
+    if (!key) throw new Error('没有打开的会话，存不下这一支分支。');
+    if (!isObject(context.chatMetadata)) context.chatMetadata = {};
+    if (!isObject(context.chatMetadata[STORE])) context.chatMetadata[STORE] = {};
+    return context;
+}
 
 function element(tag, text = '', className = '') {
     const el = document.createElement(tag);
@@ -77,36 +92,43 @@ const loadData = () => (catalogPromise ??= loadCatalog(Engine).catch(error => {
 }));
 const loreStore = createLoreStore(getConversation, { onBound: markChatBook });
 const power = createPower({ getContext: () => getConversation().context, onChange: applyPower });
-// 创意工坊用得上的几样：设置、最近启用过的分支、启用与停用（往来与核对在 workshop.mjs，界面在 shop.mjs）。
-// chat 是启用与停用记进这段会话的四样：存内容、读内容、把指令填进输入框、读输入框里还挂着的指令。
+// 创意工坊用得上的几样：设置、最近启用过的分支、这一局装着的分支、启用与停用（核对在 workshop.mjs，界面在 shop.mjs）。
+// chat 是开关记进这段会话的几样：读这一局装着的、存一支进去、去掉一支。
+// 开关的服务只搭一回：它记着上一回没写进快照的那一份，重读快照之前的兜底才认得出同一份。
+let service;
 const workshop = {
     settings: () => readWorkshop(getConversation().context.extensionSettings),
     recent: () => readRecent(getConversation().context.extensionSettings),
+    loaded: () => {
+        const stored = metadata()[STORE];
+        return isObject(stored) ? stored : {};
+    },
     save: patch => updateSettings(settings => {
         const { recent, ...rest } = patch;
         if (Object.keys(rest).length) writeWorkshop(settings, rest);
         if (recent) writeRecent(settings, recent);
     }),
-    open: async () => createWorkshop({
+    open: () => (service ??= loadData().then(data => createWorkshop({
         link,
-        contract: (await loadData()).contract,
+        contract: data.contract,
         current: () => enabledOf(link.read()?.data.stat_data),
         sync: syncLore,
         chat: {
-            stored: () => getConversation().context.chatMetadata?.[STORE],
+            stored: () => workshop.loaded(),
             keep: async (id, state) => {
-                const { context, key } = getConversation();
-                if (!key) throw new Error('没有打开的会话，存不下这一支分支。');
-                if (!isObject(context.chatMetadata)) context.chatMetadata = {};
-                const metadata = context.chatMetadata;
-                if (!isObject(metadata[STORE])) metadata[STORE] = {};
-                metadata[STORE][id] = structuredClone(state);
-                await context.saveMetadata?.();
+                openStore().chatMetadata[STORE][id] = structuredClone(state);
+                await getConversation().context.saveMetadata?.();
             },
-            say: line => appendDirective(inputBox(), line),
-            pending: () => Engine.parseWorkshop(inputBox()?.value ?? ''),
+            drop: async id => {
+                const stored = openStore().chatMetadata;
+                delete stored[STORE][id];
+                await getConversation().context.saveMetadata?.();
+            },
         },
-    }),
+    }), error => {
+        service = undefined;
+        throw error;
+    })),
 };
 const eraBoard = createEraBoard({ link, getContext: () => getConversation().context, element, button, loadData, power, toast, workshop });
 // 条目上次落盘时的内容：内容没变就不碰知识书。
@@ -186,8 +208,6 @@ async function reconcile(key, context, sources) {
         console.warn(NAME, error);
         return;
     }
-    // 输入框里还挂着的工坊指令先对齐到快照：重新生成、切换 swipe 之后，这一笔可能没带到最新一楼。
-    await catchUpWorkshop();
     const statData = link.read()?.data.stat_data;
     // 这一局启用了工坊分支时，索引里带上它们的节点；没有启用就用自带的那一份。
     const index = statData ? indexFor(Engine, data, statData) : data.index;
@@ -230,12 +250,14 @@ async function syncLore() {
     }
 }
 
-// 输入框里还挂着的工坊指令与这一局的快照对不上时补写一次（见 workshop.mjs 的 catchUp）。
-// 面板重读快照之前、打开面板时、扫描世界书之前各做一次；补不上只记一声，等下一回。
-async function catchUpWorkshop() {
-    if (!power.enabled()) return;
+// 模块并进主干是卡内脚本每回结算做的事。面板重读快照之前兜一道（见 workshop.mjs 的 merge）：删楼、换 swipe 之后
+// 最新一楼的快照是早先算下的，这一局装着、那一楼上却没有的分支补着并进去——开了局只往里并，不出去。
+// retry 为真是打开面板的时候：上一回没补上的不管它，再试一回。不是这张卡的会话没有这一局，不碰。
+async function alignModule(retry = false) {
+    if (!power.enabled() || !inCard(getConversation().context)) return;
     try {
-        await (await workshop.open()).catchUp();
+        const opened = await workshop.open();
+        await opened.merge(retry);
     } catch (error) {
         console.warn(NAME, error);
     }
@@ -245,8 +267,9 @@ async function catchUpWorkshop() {
 function scheduleBoard() {
     clearTimeout(boardTimer);
     boardTimer = setTimeout(() => {
-        void catchUpWorkshop();
-        if (eraBoard.visible) eraBoard.refresh();
+        void alignModule().then(() => {
+            if (eraBoard.visible) eraBoard.refresh();
+        });
     }, 350);
 }
 
@@ -260,8 +283,9 @@ function prepareChat() {
 
 async function openPanel(event) {
     if (!power.enabled()) return;
-    void catchUpWorkshop().then(() => eraBoard.refresh());
-    return eraBoard.open(event);
+    const opening = eraBoard.open(event);
+    void alignModule(true).then(() => eraBoard.refresh());
+    return opening;
 }
 
 function mountEntries() {

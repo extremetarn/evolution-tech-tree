@@ -1816,19 +1816,67 @@
     color: #dbe9f8;
 }
 
-/* 种子：还没开局时的整幅画面。一颗种子悬在深水里，光晕缓缓地呼吸，几粒微尘往上飘。 */
+/* 种子：还没开局时的整幅画面。一颗种子悬在深水里，光晕缓缓地呼吸，几粒微尘往上飘；种子下面是几句话与创意工坊的入口。 */
 .jh-seed {
-    display: grid;
-    place-items: center;
+    --jh-seed-size: min(540px, 84vw, max(62vmin, 52vh));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(0px, 1.6vh, 16px);
     overflow: hidden;
+    padding: 12px 20px 24px;
     background: radial-gradient(120% 90% at 50% 56%, #14343a 0%, #0e2531 42%, #0b1421 78%);
 }
 
-/* 种子的大小：桌面上顶到 540，手机上按宽度铺开一些——细长的屏上只看短边会显得太小 */
+/* 种子的大小：桌面上顶到 540，手机上按宽度铺开一些——细长的屏上只看短边会显得太小。
+   下面还有几句话：矮屏上种子让出位置，按高度收。 */
 .jh-seed-art {
-    inline-size: min(540px, 84vw, max(62vmin, 52vh));
+    flex: 0 1 auto;
+    min-block-size: 0;
+    inline-size: var(--jh-seed-size);
     block-size: auto;
     aspect-ratio: 1;
+}
+
+.jh-seed-words {
+    display: grid;
+    flex: none;
+    /* 种子悬在画面正中，它的下方小半截只是渐渐散开的光晕：几句话往里挪一段，种子与话才连成一气。 */
+    margin-block-start: calc(var(--jh-seed-size) * -0.15);
+    justify-items: center;
+    gap: 6px;
+    max-inline-size: min(30em, 100%);
+    text-align: center;
+}
+
+.jh-seed-title {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--stt-text);
+}
+
+/* 一句一行；屏窄得放不下时才折。 */
+.jh-seed-text {
+    color: var(--stt-muted);
+    font-size: 13.5px;
+    line-height: 1.65;
+    white-space: pre-line;
+    text-wrap: balance;
+}
+
+/* 落笔时要带上的分支：种子的那一色金字。 */
+.jh-seed-queue {
+    color: #f2e2ae;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.jh-dialog .jh-seed-shop {
+    min-height: 36px;
+    margin-top: 4px;
+    padding-inline: 18px;
 }
 
 .jh-seed-seam,
@@ -2799,6 +2847,24 @@
 .jh-dialog .jh-shop-card .jh-action {
     min-height: 31px;
     padding: 3px 10px;
+}
+
+/* 锁上的开关：这一支留在这一局里，取不下。用「开着」的样子，不用灰掉的那一种——它是一种状态，不是坏掉的按钮。 */
+.jh-dialog .jh-action.is-locked,
+.stt-dialog .jh-dialog button.jh-action.is-locked:hover {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-color: #4f9c8c;
+    background: #13453f;
+    color: var(--stt-green);
+    opacity: 1;
+}
+
+.jh-action.is-locked svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
 }
 
 /* 文字做成的按钮（「在浏览器里打开」这类链接）与按钮一个样子。 */
