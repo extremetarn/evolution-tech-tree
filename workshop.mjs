@@ -1,13 +1,14 @@
 // 进化科研台 · 工坊
 //
 // 创意工坊是挂在玩家自己的 Cloudflare 上的一个站点：玩家把自己写的树分支传上去，别人浏览、下载、启用。
-// 这里是与站点往来、分支的启用与停用、把这一局长出来的新枝打包成一支分支；界面在 board.mjs 里，
+// 这里是与站点往来、分支的启用与停用、把这一局长出来的新枝打包成一支分支；界面在 shop.mjs 里，
 // 写进知识书的条目在 workshop-lore.mjs 里。
 //
 //   设置   工坊地址、作者名与作者密钥，存在酒馆的扩展设置里；另有最近启用过的几支
-//   往来   列表、详情、上传、举报；超时与错误都翻成给玩家看的话
+//   往来   列表、详情、上传、举报，与管理（总览、读分支、隐藏、删除、处理举报）；超时与错误都翻成给玩家看的话
 //   启用   核对（与服务端同一套规矩）→ 记进这一局的模块（会话的元数据，每支一个开关）→ 开了局的另把并进主干的那一份
 //         经 MVU 写进最新一楼的快照；往后每回结算，卡内脚本把模块并进 科研.$工坊
+//   本机   自己写的分支存在插件的设置里（readLocal／keepLocal），不传到工坊也能启用
 //   导出   这一局长出来的新枝 → 一支分支包
 
 import * as Engine from './engine.mjs';
@@ -127,20 +128,83 @@ export function newBranchId(random) {
     return newAuthorKey(random).slice(0, 12);
 }
 
+// ---------- 本机的分支 ----------
+
+// 自己写的、从文件读进来的分支存在插件的设置里：不传到工坊也能启用到这一局，同一个账号换一台设备也还在。
+// 每一支：编号（本机起的，与服务端发的一个样子）、版本（内容每存得不同就加一）、存下的时刻、分支包；
+// 传过工坊的另记着工坊那边的编号与地址，往后从这一支再传就是给它传新版本。
+// 插件的设置是跟着整个酒馆一起存盘的，不放太多：至多 30 支、合计 150 万字。
+const LOCAL = { branches: 30, size: 1500000 };
+
+export function readLocal(settings) {
+    const saved = isObject(settings?.[KEY]) && Array.isArray(settings[KEY].local) ? settings[KEY].local : [];
+    const out = [];
+    for (const item of saved) {
+        if (out.length === LOCAL.branches) break;
+        if (!isObject(item) || !ID_PATTERN.test(String(item.id)) || !isObject(item.pkg) || !Array.isArray(item.pkg.nodes)) continue;
+        if (out.some(have => have.id === item.id)) continue;
+        const remote = isObject(item.remote) && ID_PATTERN.test(String(item.remote.id)) && typeof item.remote.server === 'string' && item.remote.server
+            ? { id: String(item.remote.id), server: item.remote.server.slice(0, 200) }
+            : null;
+        out.push({
+            id: item.id, pkg: item.pkg,
+            version: Number.isInteger(item.version) && item.version > 0 ? item.version : 1,
+            saved: Number.isFinite(item.saved) ? item.saved : 0,
+            remote,
+        });
+    }
+    return out;
+}
+
+export function writeLocal(settings, local) {
+    if (!isObject(settings[KEY])) settings[KEY] = {};
+    settings[KEY].local = local.map(({ id, version, saved, pkg, remote }) => ({ id, version, saved, pkg, ...(remote ? { remote } : {}) }));
+}
+
+// 一支分支包在清单里占多少字。
+const width = pkg => JSON.stringify(pkg).length;
+
+// 存一支进本机的清单，返回新的清单：内容与上回存下的不同，版本加一；相同就只改存下的时刻。
+// 存不下（支数或字数到了上限）抛出缘由。
+export function keepLocal(list, id, pkg, now = Date.now()) {
+    const before = list.find(item => item.id === id);
+    const same = Boolean(before) && JSON.stringify(before.pkg) === JSON.stringify(pkg);
+    const item = { id, pkg: structuredClone(pkg), version: before ? before.version + (same ? 0 : 1) : 1, saved: now, remote: before?.remote ?? null };
+    const rest = list.filter(have => have.id !== id);
+    const size = rest.reduce((sum, have) => sum + width(have.pkg), 0) + width(item.pkg);
+    if (size > LOCAL.size) throw new Error(`本机的分支存满了（合计至多 ${LOCAL.size / 10000} 万字）：删掉几支不用的再存。`);
+    if (!before && rest.length >= LOCAL.branches) throw new Error(`本机至多存 ${LOCAL.branches} 支分支：删掉几支不用的再存。`);
+    return [item, ...rest];
+}
+
+// 传到工坊之后记下工坊那边的编号与地址。
+export function linkLocal(list, id, remote) {
+    return list.map(item => (item.id === id ? { ...item, remote: { id: remote.id, server: remote.server } } : item));
+}
+
 // ---------- 往来 ----------
 
 // 与工坊站点往来。每一回都限时；应答读不懂、站点报错、连不上，都翻成一句话抛出来。
+// key 是作者密钥，admin 是管理密钥：管理密钥只在这一回请求的头里带着，不进设置、不进日志。
 export function createWorkshopApi({ server, fetch: request = globalThis.fetch, timeout = TIMEOUT }) {
     const base = cleanServer(server);
+    // 请求头里放得下的只有拉丁字母与常见符号：密钥里带了中文的，浏览器发不出去。这里直接说清楚，不报成连不上。
+    const fits = value => ![...String(value)].some(char => char.charCodeAt(0) > 255);
 
-    async function call(path, { method = 'GET', body, key } = {}) {
+    async function call(path, { method = 'GET', body, key, admin = '' } = {}) {
+        if ([key, admin].some(value => value && !fits(value))) throw new Refused('密钥里只能有英文字母、数字与符号，不能带中文。');
         const control = new AbortController();
         const timer = setTimeout(() => control.abort(), timeout);
         let response;
         try {
             response = await request(base + path, {
                 method, signal: control.signal,
-                headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { 'X-Author-Key': key } : {}) },
+                headers: {
+                    Accept: 'application/json',
+                    ...(body ? { 'Content-Type': 'application/json' } : {}),
+                    ...(key ? { 'X-Author-Key': key } : {}),
+                    ...(admin ? { 'X-Admin-Key': admin } : {}),
+                },
                 body: body ? JSON.stringify(body) : undefined,
             });
         } catch (error) {
@@ -168,6 +232,10 @@ export function createWorkshopApi({ server, fetch: request = globalThis.fetch, t
         // 上传一支分支。id 写着的时候是给那一支传新版本：要带着它原作者的密钥。
         upload: (pkg, key, id = '') => call('/api/branches', { method: 'POST', body: { pkg, ...(id ? { id } : {}) }, key }),
         report: (id, text) => call('/api/branches/' + encodeURIComponent(id) + '/report', { method: 'POST', body: { text } }),
+        // 管理：总览、读一支分支的内容（隐藏着的也读得到，不算下载）、隐藏或放开、删除、处理完一条举报。
+        adminOverview: admin => call('/api/admin', { admin }),
+        adminBranch: (admin, id) => call('/api/admin/branches/' + encodeURIComponent(id), { admin }),
+        adminAct: (admin, body) => call('/api/admin', { method: 'POST', body, admin }),
     };
 }
 

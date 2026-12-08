@@ -1,7 +1,7 @@
 // 工坊条目与常驻注入的单元测试：node --test tests/*.test.mjs
 //
-// 启用的工坊分支在知识书里该有哪些条目、正文长什么样；条目怎么按标记认回旧的那一条；
-// 常驻的「工坊分支」与「当前科研」怎么写工坊的节点。数据用插件自带的 data/，变量树用卡的那一份。
+// 启用的分支在知识书里该有哪些条目、正文长什么样（与树上的科技档案、详情档案同一个架子）；条目怎么按标记认回旧的那一条；
+// 「当前科研」怎么写分支的节点。数据用插件自带的 data/，变量树用卡的那一份。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -54,49 +54,53 @@ const BUY = '获取方式：购买，花进化点长出，即时生效';
 const idKey = id => `/(?<![A-Za-z0-9_])${id}(?![A-Za-z0-9_])/i`;
 const byFlag = (entries, flag) => entries.find(entry => entry[WORKSHOP_FLAG] === flag);
 
-test('条目：每个节点一条档案，每样东西一条详解，分支自带的另算', () => {
+test('条目：每个节点一条科技档案，每样东西一条详情档案，分支自带的也照详情档案写', () => {
     const entries = workshopEntries(g, normalize(tree));
     assert.deepEqual(entries.map(entry => entry[WORKSHOP_FLAG]).sort(), [
         `档案·${WS.fin}`, `档案·${WS.gene}`, `档案·${WS.kiln}`, `档案·${WS.kiln2}`, `档案·${WS.school}`, `详情·${WS.gene}·0`, `详情·${WS.kiln}·0`, `自带·${ID}·0`,
     ].sort());
-    // 节点档案：同科技档案的架子，写到名字、别名或编号时带进来。
+    // 叙事眼里没有「工坊」这两个字：条目的正文、备注与树上的是同一副架子。
+    assert.ok(entries.every(entry => !entry.content.includes('工坊') && !entry.comment.includes('工坊')));
+    // 节点档案：同科技档案的架子（释义、时代与泳道、前置、基准花费、获取方式、效果、解锁、后继），写到名字、别名或编号时带进来。
     const kiln = byFlag(entries, `档案·${WS.kiln}`);
-    assert.equal(kiln.comment, '工坊档案 · 试用分支 · 试用窑');
+    assert.equal(kiln.comment, '科技档案 · 科技 · 试用窑');
     assert.deepEqual(kiln.keys, [idKey(WS.kiln), '试用窑', '试验窑']);
     assert.deepEqual([kiln.order, kiln.scan], [100, 1]);
     assert.equal(kiln.content, [
-        '<workshop_archive>',
-        `【工坊档案 试用分支｜试用窑〔${WS.kiln}〕】`,
+        '<tech_archive>',
+        `【科技档案 试用窑｜${WS.kiln}】`,
         '释义：烧得更匀。',
         '科技 · 定居。',
-        '没有前置节点。',
-        '研究量 300。',
+        '没有前置节点，另核对阶位门或获取方式。',
+        '基准花费 300。',
         RESEARCH,
-        '效果：生产力 +5%',
+        '效果：生产力+5%',
         '解锁：黄釉',
-        `后继：第二座窑〔${WS.kiln2}〕。`,
-        '</workshop_archive>',
+        `后继：第二座窑〔${WS.kiln2}〕。任选关系以后继节点的前置式为准。`,
+        '</tech_archive>',
     ].join('\n'));
     // 作者写了档案正文的：正文就是他写的那一段。
     assert.equal(byFlag(entries, `档案·${WS.kiln2}`).content,
-        `<workshop_archive>\n【工坊档案 试用分支｜第二座窑〔${WS.kiln2}〕】\n作者写的正文。\n第二段。\n</workshop_archive>`);
+        `<tech_archive>\n【科技档案 第二座窑｜${WS.kiln2}】\n作者写的正文。\n第二段。\n</tech_archive>`);
+    // 外层的那对标签按泳道来，与树上同一条泳道的节点同一对。
     const school = byFlag(entries, `档案·${WS.school}`);
-    assert.deepEqual(school.content.split('\n').slice(2, -1), ['释义：坐而论道。', '市政·制度 · 定居。', '没有前置节点。', '研究量 500。', RESEARCH, '效果：科研 +10%']);
+    assert.deepEqual([school.comment, school.content.split('\n')[0]], ['科技档案 · 市政 · 试用学派', '<civic_archive>']);
+    assert.deepEqual(school.content.split('\n').slice(2, -1), ['释义：坐而论道。', '市政·制度 · 定居。', '没有前置节点，另核对阶位门或获取方式。', '基准花费 500。', RESEARCH, '效果：科研+10%']);
     // 部件：进化点、购买，前置写着树上那一件的名字。
     const fin = byFlag(entries, `档案·${WS.fin}`);
     assert.deepEqual(fin.keys, [idKey(WS.fin), '试用鳍', '试鳍']);
-    assert.deepEqual(fin.content.split('\n').slice(2, -1), ['释义：游起来更省力。', '血统线 · 原生质。', '前置：单细胞。', '进化点 30。', BUY, '效果：速度 +1']);
+    assert.deepEqual([fin.content.split('\n')[0], ...fin.content.split('\n').slice(2, -1)], ['<bloodline_archive>', '释义：游起来更省力。', '血统线 · 原生质。', '前置：单细胞。', '基准花费 30。', BUY, '效果：速度+1']);
     const gene = byFlag(entries, `档案·${WS.gene}`);
-    assert.deepEqual(gene.content.split('\n').slice(2, -1), ['释义：晒晒太阳就不饿。', '种族 · 启航。', '没有前置节点。', '进化点 400。', BUY, '效果：生命 +2', '解锁：光合膜']);
-    // 详解：同详情档案的架子，幕与时代跟着节点走。
+    assert.deepEqual(gene.content.split('\n').slice(2, -1), ['释义：晒晒太阳就不饿。', '种族 · 启航。', '没有前置节点，另核对阶位门或获取方式。', '基准花费 400。', BUY, '效果：生命+2', '解锁：光合膜']);
+    // 详解：同详情档案的架子，幕与时代跟着节点走；别名另起一行。
     const glaze = byFlag(entries, `详情·${WS.kiln}·0`);
-    assert.deepEqual([glaze.comment, glaze.keys, glaze.order, glaze.scan], ['工坊详情 · 试用分支 · 黄釉', ['黄釉', '釉料'], 5, 2]);
-    assert.equal(glaze.content, `<detail>\n【详情档案 工坊·试用分支｜黄釉】\n文明 · 定居。\n铁做呈色剂的低温釉。\n解锁自｜试用窑〔${WS.kiln}〕。\n</detail>`);
-    assert.equal(byFlag(entries, `详情·${WS.gene}·0`).content, `<detail>\n【详情档案 工坊·试用分支｜光合膜】\n星海 · 启航。\n皮下的一层膜，见了光就合成糖。\n解锁自｜试用光合皮〔${WS.gene}〕。\n</detail>`);
-    // 分支自带的条目。
+    assert.deepEqual([glaze.comment, glaze.keys, glaze.order, glaze.scan], ['详情档案 · 黄釉', ['黄釉', '釉料'], 5, 2]);
+    assert.equal(glaze.content, `<detail>\n【详情档案 黄釉】\n文明 · 定居。\n铁做呈色剂的低温釉。\n解锁自｜试用窑〔${WS.kiln}〕。\n别名｜釉料。\n</detail>`);
+    assert.equal(byFlag(entries, `详情·${WS.gene}·0`).content, `<detail>\n【详情档案 光合膜】\n星海 · 启航。\n皮下的一层膜，见了光就合成糖。\n解锁自｜试用光合皮〔${WS.gene}〕。\n</detail>`);
+    // 分支自带的条目：照详情档案写，写到作者指定的词时带进来。
     const own = byFlag(entries, `自带·${ID}·0`);
     assert.deepEqual([own.comment, own.keys, own.order, own.scan, own.content],
-        ['工坊条目 · 试用分支 · 潮汐历、望汐', ['潮汐历', '望汐'], 6, 2, '<detail>\n【工坊条目 试用分支】\n以两次满潮之间为一日。\n</detail>']);
+        ['详情档案 · 潮汐历', ['潮汐历', '望汐'], 5, 2, '<detail>\n【详情档案 潮汐历】\n以两次满潮之间为一日。\n</detail>']);
     // 没有启用分支，就没有条目。
     assert.deepEqual(workshopEntries(index, normalize(plain)), []);
     assert.deepEqual(workshopEntries(index, normalize(seed())), []);
@@ -127,7 +131,7 @@ test('知识书：按标记认回旧条目，变了才改，停了就删，别�
     assert.deepEqual([book.entries[kilnUid].comment, book.entries[kilnUid].key.at(-1), book.entries[kilnUid].content.includes('烧得更透')], ['改了名字', '新别名', true]);
     // 两次之间别人动过书：编号顺延，不占别人的。
     book.entries[500] = { uid: 500, key: ['又一条'], comment: '又一条', content: '原样' };
-    const added = putWorkshop(book, template, [...changed, { [WORKSHOP_FLAG]: '自带·别的分支·0', comment: '工坊条目 · 别的分支 · 词', keys: ['词'], content: '正文', order: 6, scan: 2 }]);
+    const added = putWorkshop(book, template, [...changed, { [WORKSHOP_FLAG]: '自带·别的分支·0', comment: '详情档案 · 词', keys: ['词'], content: '正文', order: 5, scan: 2 }]);
     assert.equal(added, true);
     assert.equal(book.entries[entries.length + 1][WORKSHOP_FLAG], '自带·别的分支·0');
     // 这一回没有的条目删掉，别人的不动。
@@ -148,58 +152,33 @@ test('知识书：按标记认回旧条目，变了才改，停了就删，别�
     assert.deepEqual([book.entries[0], book.entries[500].comment], [other, '又一条']);
 });
 
-test('常驻：工坊分支列启用的分支与这个时代的节点，当前科研带着工坊节点的释义', () => {
-    // 没有启用分支：没有「工坊分支」这一项。
+test('常驻：启用了分支的局也只有两项，分支的节点在「当前科研」里与树上的节点同一个写法', () => {
+    // 没有启用分支、还没开局的局。
     assert.deepEqual(Object.keys(residentTexts(index, new Map(), plain)), ['当前科研', '种族与文化']);
     assert.deepEqual(residentTexts(index, new Map(), seed()), {});
+    // 启用了分支：不另列，常驻还是那两项，正文里没有「工坊」。
     const ready = residentTexts(g, new Map(), live);
-    assert.deepEqual(Object.keys(ready), ['当前科研', '种族与文化', '工坊分支']);
-    assert.equal(ready.工坊分支, [
-        '【工坊分支】（这一局从创意工坊启用的分支，随每一轮更新；它们的档案与详解也在世界书里，写到名字时带进来）',
-        '启用的分支：',
-        '- 试用分支（某作者，第 3 版）：一句话简介。',
-        '这个时代的工坊节点：',
-        `- 思想·试用学派〔${WS.school}〕：坐而论道。（研究量 500，科研 +10%）｜可立项`,
-        `- 科技·试用窑〔${WS.kiln}〕：烧得更匀。（研究量 300，生产力 +5%）｜可立项`,
-        '前置还没到的：第二座窑',
-    ].join('\n'));
-    // 当前科研里，工坊节点的释义取自分支里写的那一句。
+    assert.deepEqual(Object.keys(ready), ['当前科研', '种族与文化']);
+    assert.ok(Object.values(ready).every(text => !text.includes('工坊')));
+    // 当前科研里，分支节点的释义取自分支里写的那一句，与树上的节点同一行写法。
     assert.deepEqual(researchText(live, g, new Map()).split('\n').filter(line => line.startsWith('- 试用')), [
         `- 试用窑〔${WS.kiln}〕（科技）：烧得更匀。`,
         `- 试用学派〔${WS.school}〕（市政）：坐而论道。`,
     ]);
-    // 窑掌握了、学派在研、鳍是更早的时代买的：各自写着到了哪一步。
+    // 学派在研：与树上的在研项目一样带着进度与释义。
     const later = normalize(live);
-    later.科研.$已掌握.push(WS.kiln, WS.fin);
     later.科研.在研[WS.school] = { 名称: '试用学派', 类别: '市政', 花费: 500, 进度: 100 };
-    assert.equal(residentTexts(g, new Map(), later).工坊分支, [
-        '【工坊分支】（这一局从创意工坊启用的分支，随每一轮更新；它们的档案与详解也在世界书里，写到名字时带进来）',
-        '启用的分支：',
-        '- 试用分支（某作者，第 3 版）：一句话简介。',
-        '这个时代的工坊节点：',
-        `- 思想·试用学派〔${WS.school}〕：坐而论道。（研究量 500，科研 +10%）｜在研`,
-        `- 科技·试用窑〔${WS.kiln}〕：烧得更匀。（研究量 300，生产力 +5%）｜已掌握`,
-        '前置还没到的：第二座窑',
-        '更早的时代掌握的：',
-        `- 部件·试用鳍〔${WS.fin}〕：游起来更省力。（进化点 30，速度 +1）｜已掌握`,
-    ].join('\n'));
     assert.ok(researchText(later, g, new Map()).includes(`- 试用学派〔${WS.school}〕（市政）｜100 / 500｜坐而论道。`));
-    // 部件不靠研究：没买到之前也列着价钱。到了星海，那件定种后的部件就在这个时代里。
-    const launched = settle(index, seed(), { directives: openDirective({ ...card('开局样例.json'), era: 'interstellar' }) });
-    assert.deepEqual(launched.log.filter(line => line.level === 'reject'), []);
-    const stars = withBranch(launched.state);
-    const g2 = indexCatalog(catalog, workshopRows(stars));
-    const text = residentTexts(g2, new Map(), stars).工坊分支;
-    assert.ok(text.includes(`- 部件·试用光合皮〔${WS.gene}〕：晒晒太阳就不饿。（进化点 400，生命 +2）｜未放开`), text);
-    assert.ok(!text.includes('试用窑〔'), text);
-    // 节点多的分支：逐件写到三十件，其余的只列名字。
+    // 支数多的分支：与树上的节点一起按花费排在可立项里，至多列十二件、其余只列名字。
     const many = { ...pkg, nodes: Array.from({ length: 34 }, (_, at) => ({
-        id: 'n' + at, name: '重东西' + at, type: 'tech', era: 'settled', lane: 'TECH', cost: 100, effects: { 科研: '小' }, summary: '重',
+        id: 'n' + at, name: '重东西' + at, type: 'tech', era: 'settled', lane: 'TECH', cost: 3000 + at, effects: { 科研: '小' }, summary: '重',
     })) };
     const crowded = normalize(plain);
     crowded.科研.$工坊 = { [ID]: branchState(ID, 1, checkBranch(many, contract)) };
     const g3 = indexCatalog(catalog, workshopRows(crowded));
-    const lines = residentTexts(g3, new Map(), crowded).工坊分支.split('\n');
-    assert.equal(lines.filter(line => line.startsWith('- 科技·重东西')).length, 30);
-    assert.equal(lines.at(-1), '其余的只列名字，详情见科研台的工坊页：重东西30、重东西31、重东西32、重东西33');
+    const lines = researchText(settle(g3, crowded).state, g3, new Map()).split('\n');
+    // 树上便宜的接缝三件排在前面，之后九件分支的；再往后只列名字。
+    assert.deepEqual(lines.filter(line => line.startsWith('- ')).slice(0, 4).map(line => line.split('〔')[0]), ['- 用火', '- 石器', '- 语言', '- 重东西0']);
+    assert.equal(lines.filter(line => line.startsWith('- 重东西')).length, 9);
+    assert.ok(lines.some(line => line.startsWith('- 其余只列名字：') && line.includes('重东西33')), lines.join('\n'));
 });

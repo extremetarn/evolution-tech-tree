@@ -10,19 +10,26 @@
 //   点亮   读最新快照 → 规则引擎算出各节点的状态 → 重画
 //   立项   经 MVU 写进快照，再把指令填进输入框，由玩家随下一句发出
 //   留芽   同上，走的是只有玩家能用的操作通道
+//   长一支 树上原有的节点，档案里有「从这里长一支」：以它为前置，到创意工坊的编写页里长出一个自己的节点
 //
 // 填进输入框的指令随玩家的话进了聊天记录：日后重放、重生成，这一步照样成立。
 
 import * as Engine from './engine.mjs';
+import { typeOf } from './branch.mjs';
 import { STATUS_NAMES, eraBoard } from './era.mjs';
 import { createEraGraph } from './era-graph.mjs';
 import { cardBuild, indexFor } from './catalog.mjs';
+import { parentsFor } from './editor-model.mjs';
 import { appendDirective } from './mvu-link.mjs';
 import { changeText, effectText } from './resident.mjs';
 import { createShop } from './shop.mjs';
 
 const TAG = '进化科研台';
 const LOG_LINES = 14;
+// 立项指令后面跟着的叙事说明。点亮的节点立项条件已经满足，指令只是把这一件交给接下来的叙事：它是文明共同作用的成果，
+// 谁来推动看玩家角色的身份与能力。规则引擎只认指令那一行，这一行原样进了提示词。
+const PROJECT_NOTE = '（立项说明：这一件的立项条件已经满足，它是文明共同作用的成果。接下来的叙事里，让它经由合理的过程被点亮就好。'
+    + '不必写成玩家角色本人在安排研究：玩家角色的身份和能力够得着时，优先由玩家角色来推动；够不着时，由文明里相应的人与机构去做。）';
 
 export function createEraBoard({ link, getContext, element, button, loadData, power, toast, workshop }) {
     let dialog;
@@ -187,6 +194,12 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             return;
         }
         const node = index.byId.get(item.ref ?? item.id);
+        // 从这个节点长一支自己的分支：到创意工坊的编写页去，新节点的类型、时代、泳道、前置都替它想好。
+        const offerGrow = () => {
+            if (parentsFor(typeOf(node), data.contract).some(one => one.id === node.id)) {
+                actions.append(button('从这里长一支', () => void growFrom(node.id), 'jh-action'));
+            }
+        };
         if (node.workshop) {
             // 工坊分支挂上来的：档案文字是分支自己带的（释义、别名、自定义正文、解锁出来的东西），不在全树里。
             const branch = tree.科研.$工坊[node.branch];
@@ -207,6 +220,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             hint(host, dossier?.summary ?? '没有档案文字。');
             if (item.kind === 'context') {
                 hint(host, '这件是更早的时代留下的。' + (known.has(node.id) ? '已经掌握。' : ''));
+                offerGrow();
                 return;
             }
         }
@@ -236,6 +250,13 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         } else if (item.status === 'locked') {
             hint(host, node.mode === 'event' || node.conditions.length ? '这一件靠事件取得，由叙事申报。' : '前置或阶位门还没满足。');
         }
+        offerGrow();
+    }
+
+    // 盘上最后选中的那个树上的节点（工坊分支挂上来的不算）：创意工坊从它长一支分支时用。
+    function pickedNode() {
+        const node = index.byId.get(selected);
+        return node && !node.workshop ? { id: node.id, name: node.name } : null;
     }
 
     function sproutCard(key, sprout) {
@@ -346,7 +367,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             phase = cardBuild(getContext()) === '' ? 'other' : named ? 'live' : 'seed';
             if (named) notice(`认不出这一局的时代（${named}）：请确认卡与插件是配套的版本。`, 0, true);
             showSeed(!named);
-            shop?.update({ ready: false, tree: story?.tree ?? null, phase });
+            shop?.update({ ready: false, tree: story?.tree ?? null, phase, era: '', picked: null });
             return;
         }
         phase = 'live';
@@ -361,7 +382,12 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             return;
         }
         if (elements.alert.dataset.keep !== 'true') elements.alert.hidden = true;
-        shop?.update({ ready: true, tree: model.tree, phase });
+        shop?.update({ ready: true, tree: model.tree, phase, era: model.era.id, picked: pickedNode() });
+    }
+
+    // 到创意工坊，从树上的一个节点长一支自己的分支。
+    function growFrom(id) {
+        void setView('shop').then(() => shop.grow(id));
     }
 
     // 标题栏上换一块：时代盘，或者创意工坊。工坊的界面头一回换过去才搭。
@@ -376,7 +402,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             layout();
             shop ??= createShop({ dialog, element, button, loadData, workshop, notice, onEnabled: refresh, toBoard });
             // 这一局此刻的样子先送到：工坊搭起来之前时代盘已经读过快照了。
-            shop.update({ ready: seeded, tree: model?.tree ?? null, phase });
+            shop.update({ ready: seeded, tree: model?.tree ?? null, phase, era: model?.era.id ?? '', picked: seeded ? pickedNode() : null });
             await shop.open();
             return;
         }
@@ -409,7 +435,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
 
     function found(id) {
         const name = index.byId.get(id)?.name ?? id;
-        return act([{ op: 'replace', path: '/科研/申报/立项', value: [id] }], Engine.directive('立项', id), `已立项「${name}」`);
+        return act([{ op: 'replace', path: '/科研/申报/立项', value: [id] }], [Engine.directive('立项', id), PROJECT_NOTE], `已立项「${name}」`);
     }
 
     function operate(kind, key, name) {
@@ -418,13 +444,13 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
     }
 
     // 玩家的操作：经 MVU 写进快照，再把指令填进输入框。
-    async function act(patch, line, done) {
+    async function act(patch, lines, done) {
         if (busy) return;
         busy = true;
         for (const item of dialog.querySelectorAll('.jh-actions button, .jh-sprout-actions button')) item.disabled = true;
         try {
             const after = await link.write(patch);
-            const filled = appendDirective(document.querySelector('#send_textarea'), line);
+            const filled = appendDirective(document.querySelector('#send_textarea'), lines);
             paint(after);
             notice(`${done}。${filled ? '指令已填进输入框，随你的下一句发出。' : ''}`, 6000, true);
         } catch (error) {

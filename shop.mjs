@@ -1,21 +1,26 @@
 // 进化科研台 · 创意工坊的界面
 //
 // 面板上的第二块（第一块是时代盘，见 board.mjs）。与工坊站点往来、启用与停用、打包在 workshop.mjs；
-// 一支分支排成什么样在 shop-model.mjs。
+// 一支分支排成什么样在 shop-model.mjs；自己写分支的那一页在 editor.mjs；审核那一页在 review.mjs。
 //
-//   浏览   搜索、类别、排序、翻页；点「看详情」在右边读这一支的说明、节点与自带的条目
-//   已启用 这一局装着哪几支、开关、早先启用过的（换了一局可以一键带进来）、从文件启用
-//   导出   挑这一局留下的新枝 → 一支分支 → 下载成文件，或传到工坊
-//   设置   工坊地址、作者名、作者密钥；放在右边那一栏，左边的列表照常可用
+//   浏览     搜索、类别、排序、翻页；点「看详情」在右边读这一支的说明、节点与自带的条目
+//   我的分支 自己写的分支，存在插件的设置里：写完当场启用到这一局，不必先传到工坊；要给别人用再传上去
+//   已启用   这一局装着哪几支、开关、早先启用过的（换了一局可以一键带进来）、从文件启用
+//   导出     挑这一局留下的新枝 → 一支分支 → 下载成文件，或传到工坊
+//   审核     平时看不见：在「设置」里用管理密钥认过身份才出现
+//   设置     工坊地址、作者名、作者密钥；放在右边那一栏，左边的列表照常可用
 //
 // 每一支分支一个开关。还没开局（时代盘上是一颗种子）这里照常能进，开关随便拨：装着的分支落笔的时候跟着进这一局。
 // 开了局只能再开：已经开着的锁上，取不下，也不换版本。
 // 启用之后请时代盘重读快照：分支的节点跟着出现在盘上，知识书里的条目也对齐了（记法见 workshop.mjs）。
 
 import * as Engine from './engine.mjs';
-import { LIMITS } from './branch.mjs';
+import { LIMITS, checkBranch, typeOf } from './branch.mjs';
 import { KIND_NAMES, SORTS, describeBranch, listQuery, settingsPatch, when, whereText } from './shop-model.mjs';
-import { createWorkshopApi, newAuthorKey, newBranchId, packageOf, readPackage, remember, validAuthorKey } from './workshop.mjs';
+import { createWorkshopApi, keepLocal, newAuthorKey, newBranchId, packageOf, readPackage, remember, validAuthorKey } from './workshop.mjs';
+import { parentsFor } from './editor-model.mjs';
+import { createEditor } from './editor.mjs';
+import { createReview } from './review.mjs';
 
 const NAME = '进化科研台';
 const KIND_OPTIONS = [['', '全部类别'], ...Object.entries(KIND_NAMES)];
@@ -32,8 +37,10 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         <div class="jh-shop-bar">
             <div class="jh-tabs" role="tablist" aria-label="创意工坊的几页">
                 <button type="button" class="jh-tab" id="jh-shop-tab-browse" role="tab" aria-selected="true" aria-controls="jh-shop-main" data-tab="browse">浏览</button>
+                <button type="button" class="jh-tab" id="jh-shop-tab-mine" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="mine" tabindex="-1">我的分支<b class="jh-tab-count" data-count="mine" hidden></b></button>
                 <button type="button" class="jh-tab" id="jh-shop-tab-enabled" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="enabled" tabindex="-1">已启用<b class="jh-tab-count" data-count="enabled" hidden></b></button>
                 <button type="button" class="jh-tab" id="jh-shop-tab-export" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="export" tabindex="-1">导出<b class="jh-tab-count" data-count="export" hidden></b></button>
+                <button type="button" class="jh-tab" id="jh-shop-tab-review" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="review" tabindex="-1" hidden>审核</button>
             </div>
             <span class="jh-shop-host" title="现在连着的工坊；在「设置」里换">工坊 <b class="jh-shop-server"></b></span>
             <div class="jh-shop-tools">
@@ -47,7 +54,8 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             <div class="jh-shop-main" id="jh-shop-main" role="tabpanel" tabindex="0" aria-labelledby="jh-shop-tab-browse"></div>
             <aside class="jh-shop-side" aria-label="分支详情" hidden></aside>
         </div>
-        <input type="file" class="jh-shop-file" accept=".json,application/json" hidden>`;
+        <input type="file" class="jh-shop-file" accept=".json,application/json" hidden>
+        <input type="file" class="jh-shop-import" accept=".json,application/json" hidden aria-label="读进一支分支文件">`;
     dialog.append(host);
     const find = selector => host.querySelector(selector);
     const ui = {
@@ -60,6 +68,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         settings: find('.jh-shop-settings'),
         reload: find('.jh-shop-reload'),
         file: find('.jh-shop-file'),
+        import: find('.jh-shop-import'),
         counts: Object.fromEntries([...host.querySelectorAll('[data-count]')].map(node => [node.dataset.count, node])),
     };
 
@@ -71,6 +80,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     let phase = 'loading';
     let ready = false;
     let tree = null;
+    // 盘上眼下的时代，与盘上最后选中的那个节点：从它长一支分支时用。
+    let era = '';
+    let picked = null;
     let tab = 'browse';
     let side = '';
     let busy = false;
@@ -143,6 +155,22 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         return control;
     }
 
+    // 两步的删除：头一下点成「真的删掉？」，四秒内再点才删；过了一会儿自己变回去。
+    function armed(text, action, key, confirmText = '真的删掉？') {
+        const control = marked(text, () => {
+            if (control.dataset.armed) return action();
+            control.dataset.armed = 'true';
+            control.textContent = confirmText;
+            control.classList.add('is-danger');
+            setTimeout(() => {
+                delete control.dataset.armed;
+                control.textContent = text;
+                control.classList.remove('is-danger');
+            }, 4000);
+        }, 'jh-action', key);
+        return control;
+    }
+
     // 重画一块时保住键盘焦点：焦点在这一块里的哪一颗按钮上，重画之后还落到它上面；没有了就落到这一块的头一颗。
     function keepFocus(container, redraw) {
         const key = container.contains(document.activeElement) ? document.activeElement.dataset.key : '';
@@ -203,19 +231,45 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         return control;
     }
 
-    // 每一支分支一个开关，跟着这一局里这一支的状态变。item 是工坊列表上的那一条（编号、版本、名字）。
-    // 还没开局随便拨：启用、停用、更新到工坊上的版本。开了局只能再开：已经开着这一支的，开关锁上。
-    function switchButtons(item) {
+    // 每一支分支一个开关，跟着这一局里这一支的状态变。item 是 { 编号, 版本 }；on 是启用它的动作。
+    // 还没开局随便拨：启用、停用、更新到更新的版本。开了局只能再开：已经开着这一支的，开关锁上。
+    function switchButtons(item, on) {
         const state = stateOf(item.id);
         if (state && state.版本 === item.version) {
             return [fresh() ? marked('停用', () => disable(item.id), 'jh-action', 'drop-' + item.id) : held('这一局里开着', 'held-' + item.id)];
         }
         // 开了局，这一局里已经开着这一支的另一个版本：换不了。
         const locked = Boolean(state) && !fresh();
-        const add = marked(state ? `更新到第 ${item.version} 版` : '启用到这一局', () => enable({ id: item.id }), 'jh-action jh-primary', 'add-' + item.id);
+        const add = marked(state ? `更新到第 ${item.version} 版` : '启用到这一局', on, 'jh-action jh-primary', 'add-' + item.id);
         add.disabled = !usable() || locked;
         add.title = locked ? LOCKED : usable() ? '' : whyNot();
         return [add];
+    }
+
+    // ---------- 右边那一栏 ----------
+
+    function openSide(which, opener = document.activeElement) {
+        sideOpener = opener;
+        side = which;
+        ui.side.hidden = false;
+        drawFrame();
+    }
+
+    function closeSide() {
+        side = '';
+        ui.side.replaceChildren();
+        review.fold();
+        drawFrame();
+        // 焦点回到打开这一栏的那一颗按钮上；它没有了（比如换了页），就落到「设置」上。
+        (sideOpener?.isConnected ? sideOpener : ui.settings).focus({ preventScroll: true });
+    }
+
+    function sideHead(title, label) {
+        const head = element('div', '', 'jh-shop-side-head');
+        const close = button('×', closeSide, 'stt-icon');
+        close.setAttribute('aria-label', label);
+        head.append(element('h2', title), close);
+        return head;
     }
 
     // ---------- 框 ----------
@@ -242,14 +296,14 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
                     : phase === 'live' ? '故事已经开始：分支启用之后就留在这一局里，取不下，也不换版本。' : '';
         ui.note.hidden = !note;
         ui.note.textContent = note;
-        const count = Object.keys(enabledNow()).length;
-        ui.counts.enabled.textContent = String(count);
-        ui.counts.enabled.hidden = !count;
-        const grown = Object.keys(tree?.科研?.$新枝 ?? {}).length;
-        ui.counts.export.textContent = String(grown);
-        ui.counts.export.hidden = !grown;
+        // 审核那一页：认过身份、而且工坊地址没换才在。
+        ui.tabs.find(item => item.dataset.tab === 'review').hidden = !review.armed();
+        for (const [name, count] of [['enabled', Object.keys(enabledNow()).length], ['export', Object.keys(tree?.科研?.$新枝 ?? {}).length], ['mine', workshop.local().length]]) {
+            ui.counts[name].textContent = String(count);
+            ui.counts[name].hidden = !count;
+        }
         ui.side.hidden = !side;
-        ui.side.setAttribute('aria-label', side === 'settings' ? '工坊的设置' : '分支详情');
+        ui.side.setAttribute('aria-label', { settings: '工坊的设置', detail: '分支详情', review: '审核：分支的内容' }[side] ?? '');
     }
 
     // ---------- 浏览 ----------
@@ -322,7 +376,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         head.append(element('strong', item.name), badge(item.kind));
         if (state) head.append(element('span', `${fresh() ? '落笔时带上' : '这一局里'} · 第 ${state.版本} 版`, 'jh-tag is-on'));
         const actions = element('div', '', 'jh-shop-card-actions');
-        actions.append(marked('看详情', () => showDetail(item), 'jh-action', 'look-' + item.id), ...switchButtons(item));
+        actions.append(marked('看详情', () => showDetail(item), 'jh-action', 'look-' + item.id), ...switchButtons(item, () => enable({ id: item.id })));
         card.append(
             head,
             element('p', joins([item.author, `第 ${item.version} 版`, `${item.nodes} 个节点`, `下载 ${Number(item.downloads || 0).toLocaleString('en-US')}`, when(item.updated)]), 'jh-sprout-note'),
@@ -348,7 +402,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             parts.list.append(box);
         } else if (browse.status === 'ready' && !browse.items.length) {
             const box = element('li', '', 'jh-shop-state');
-            box.append(element('p', filtered ? '这个条件下没有分支。' : '工坊里还没有分支。头一支可以是你的：在工坊的网页上写几个节点传上来，或者在这一局留下新枝，到「导出」里传。', 'jh-empty'));
+            box.append(element('p', filtered ? '这个条件下没有分支。' : '工坊里还没有分支。头一支可以是你的：到「我的分支」里写一支，传上来。', 'jh-empty'));
             if (filtered) {
                 const clear = marked('清空条件', () => {
                     terms.q = '';
@@ -381,11 +435,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     // ---------- 详情 ----------
 
     function showDetail(item) {
-        sideOpener = document.activeElement;
-        side = 'detail';
+        openSide('detail');
         Object.assign(detail, { id: item.id, status: 'loading', branch: null, shown: null });
-        ui.side.hidden = false;
-        drawDetail();
+        drawSide();
         void loadDetail(item.id);
     }
 
@@ -400,9 +452,10 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             console.warn(NAME, error);
             Object.assign(detail, { status: 'error', message: error?.message ?? String(error) });
         }
-        if (side === 'detail') drawDetail();
+        if (side === 'detail') drawSide();
     }
 
+    // 一支分支的内容：说明、节点、自带的条目。浏览页的详情与审核页的审读都照这个画。
     function nodeBlock(node) {
         const box = element('article', '', 'jh-shop-node');
         const head = element('div', '', 'jh-shop-node-head');
@@ -424,36 +477,10 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         return box;
     }
 
-    function drawDetail() {
-        const pane = ui.side;
-        pane.replaceChildren();
-        if (side !== 'detail' || !detail.id) return;
-        const head = element('div', '', 'jh-shop-side-head');
-        const close = button('×', closeSide, 'stt-icon');
-        close.setAttribute('aria-label', '收起详情');
-        head.append(element('h2', detail.shown?.meta.name || detail.branch?.name || (detail.status === 'loading' ? '正在读取…' : '这一支分支')), close);
-        pane.append(head);
-        if (detail.status === 'loading') return pane.append(element('p', '正在读取这一支分支…', 'jh-empty'));
-        if (detail.status === 'error') {
-            return pane.append(
-                element('p', '这一支分支读不出来：' + detail.message, 'jh-report-text'),
-                marked('再读一次', () => {
-                    Object.assign(detail, { status: 'loading' });
-                    drawDetail();
-                    void loadDetail(detail.id);
-                }, 'jh-action', 'detail-retry'),
-            );
-        }
-        const item = detail.branch;
-        const shown = detail.shown;
-        const kind = element('p', '', 'jh-shop-kinds');
-        kind.append(badge(shown.kind) ?? element('span', ''), element('span', '长在 ' + (shown.where || '读不出挂在哪个时代'), 'jh-sprout-note'));
-        pane.append(
-            element('p', joins([item.author, `第 ${item.version} 版`, `${item.nodes} 个节点`, `下载 ${Number(item.downloads || 0).toLocaleString('en-US')}`, when(item.updated)]), 'jh-sprout-note'),
-            kind,
-        );
+    function branchContent(pane, shown, { notes = [], actions = null } = {}) {
         if (shown.meta.summary) pane.append(element('p', shown.meta.summary, 'jh-hint'));
         if (shown.meta.description) pane.append(element('p', shown.meta.description, 'jh-hint'));
+        for (const note of notes) pane.append(element('p', note, 'jh-hint'));
         if (shown.problems.length) {
             const faults = group('对不上这一版树的地方', 'is-fault');
             faults.append(element('p', '这一支启用不了。', 'jh-hint'), list(shown.problems.slice(0, 12)));
@@ -467,31 +494,49 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             for (const entry of shown.lore) lore.append(element('p', `写到「${entry.keys.join('」「')}」时：${entry.text}`, 'jh-hint'));
             pane.append(lore);
         }
+        if (actions) pane.append(actions);
+    }
+
+    function drawSide() {
+        const pane = ui.side;
+        pane.replaceChildren();
+        if (side === 'review') return review.drawSide(pane);
+        if (side !== 'detail' || !detail.id) return;
+        pane.append(sideHead(detail.shown?.meta.name || detail.branch?.name || (detail.status === 'loading' ? '正在读取…' : '这一支分支'), '收起详情'));
+        if (detail.status === 'loading') return pane.append(element('p', '正在读取这一支分支…', 'jh-empty'));
+        if (detail.status === 'error') {
+            return pane.append(
+                element('p', '这一支分支读不出来：' + detail.message, 'jh-report-text'),
+                marked('再读一次', () => {
+                    Object.assign(detail, { status: 'loading' });
+                    drawSide();
+                    void loadDetail(detail.id);
+                }, 'jh-action', 'detail-retry'),
+            );
+        }
+        const item = detail.branch;
+        const shown = detail.shown;
+        const kind = element('p', '', 'jh-shop-kinds');
+        kind.append(badge(shown.kind) ?? element('span', ''), element('span', '长在 ' + (shown.where || '读不出挂在哪个时代'), 'jh-sprout-note'));
+        pane.append(
+            element('p', joins([item.author, `第 ${item.version} 版`, `${item.nodes} 个节点`, `下载 ${Number(item.downloads || 0).toLocaleString('en-US')}`, when(item.updated)]), 'jh-sprout-note'),
+            kind,
+        );
         const actions = element('footer', '', 'jh-actions');
-        actions.append(...switchButtons(item));
+        actions.append(...switchButtons(item, () => enable({ id: item.id })));
         const visit = element('a', '在浏览器里打开', 'jh-action');
         visit.href = createWorkshopApi({ server: serverOf() }).base + '/?id=' + encodeURIComponent(item.id);
         visit.target = '_blank';
         visit.rel = 'noopener';
         actions.append(visit);
-        pane.append(actions);
-    }
-
-    function closeSide() {
-        side = '';
-        ui.side.replaceChildren();
-        drawFrame();
-        // 焦点回到打开这一栏的那一颗按钮上；它没有了（比如换了页），就落到「设置」上。
-        (sideOpener?.isConnected ? sideOpener : ui.settings).focus({ preventScroll: true });
+        branchContent(pane, shown, { actions });
     }
 
     // ---------- 设置 ----------
 
     function openSettings() {
-        sideOpener = document.activeElement;
-        side = 'settings';
+        openSide('settings');
         drawSettings();
-        drawFrame();
         ui.side.querySelector('input')?.focus({ preventScroll: true });
     }
 
@@ -499,10 +544,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         const saved = workshop.settings();
         const pane = ui.side;
         pane.replaceChildren();
-        const head = element('div', '', 'jh-shop-side-head');
-        const close = button('×', closeSide, 'stt-icon');
-        close.setAttribute('aria-label', '收起设置');
-        head.append(element('h2', '工坊的设置'), close);
+        pane.append(sideHead('工坊的设置', '收起设置'));
         const form = element('form', '', 'jh-shop-form');
         // 地址写得对不对由这里自己来说：浏览器自带的那句英文提示不要。
         form.noValidate = true;
@@ -512,18 +554,18 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         const fresh = element('p', '起了一把新的：点「存下来」它才记进插件的设置。', 'jh-field-hint');
         fresh.setAttribute('role', 'status');
         fresh.hidden = true;
-        const show = button('显示', () => {
-            const reveal = secret.type === 'password';
-            secret.type = reveal ? 'text' : 'password';
-            show.textContent = reveal ? '藏起来' : '显示';
-            show.setAttribute('aria-pressed', String(reveal));
+        const reveal = button('显示', () => {
+            const shown = secret.type === 'password';
+            secret.type = shown ? 'text' : 'password';
+            reveal.textContent = shown ? '藏起来' : '显示';
+            reveal.setAttribute('aria-pressed', String(shown));
         }, 'jh-action');
-        show.setAttribute('aria-pressed', 'false');
+        reveal.setAttribute('aria-pressed', 'false');
         const make = button('起一把新的', () => {
             secret.value = newAuthorKey();
             secret.type = 'text';
-            show.textContent = '藏起来';
-            show.setAttribute('aria-pressed', 'true');
+            reveal.textContent = '藏起来';
+            reveal.setAttribute('aria-pressed', 'true');
             fresh.hidden = false;
             secret.select();
         }, 'jh-action');
@@ -542,9 +584,40 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             }, done ? 2000 : 5000);
         }, 'jh-action');
         const tools = element('div', '', 'jh-shop-actions');
-        tools.append(show, make, copy);
+        tools.append(reveal, make, copy);
         const save = button('存下来', () => form.requestSubmit(), 'jh-action jh-primary');
         save.type = 'submit';
+
+        // 站点的管理：收着的一栏。认过管理密钥，面板里才多出「审核」那一页。
+        const admin = element('details', '', 'jh-shop-admin');
+        admin.append(element('summary', '站点管理'));
+        const why = element('p', '这一栏是给站点的管理员用的：填管理密钥、认过身份，这个标签页里多出一页「审核」。密钥只留到标签页关掉，不记进插件的设置。', 'jh-field-hint');
+        const key = input('password', '', '管理密钥', { autocomplete: 'off', spellcheck: 'false' });
+        const said = element('p', '', 'jh-field-hint');
+        said.setAttribute('role', 'status');
+        const enter = button('进入审核', async () => {
+            const value = key.value.trim();
+            if (!value) {
+                said.textContent = '把管理密钥填进来。';
+                return key.focus();
+            }
+            enter.disabled = true;
+            const refused = await review.unlock(value);
+            enter.disabled = false;
+            if (refused) {
+                said.textContent = refused;
+                key.select();
+                return;
+            }
+            key.value = '';
+            closeSide();
+            void show('review');
+        }, 'jh-action');
+        const row = element('div', '', 'jh-shop-actions');
+        row.append(key, enter);
+        admin.append(why, row, said);
+        if (review.armed()) said.textContent = '这个标签页里已经认过身份：要换一把，先到「审核」里退出。';
+
         form.append(
             field('工坊地址', server, '官方的是 https://jinhua-workshop.pages.dev；自己搭的填自己的地址。'),
             field('作者名', name, '上传时署在分支上的名字，至多 24 个字。'),
@@ -552,6 +625,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             fresh,
             tools,
             save,
+            admin,
         );
         form.addEventListener('submit', async event => {
             event.preventDefault();
@@ -578,7 +652,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             }
             ui.settings.focus({ preventScroll: true });
         });
-        pane.append(head, form);
+        pane.append(form);
     }
 
     // ---------- 启用与停用 ----------
@@ -586,7 +660,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     // 等着的动作做完之后，焦点回到原先那一块里原先那一颗按钮上；它没有了（启用之后「启用」换成了「停用」），就落到那一块的头一颗。
     function place() {
         const active = document.activeElement;
-        return { home: [parts.list, parts.enabled, parts.exportActions, ui.side].find(node => node?.contains(active)), key: active?.dataset.key ?? '' };
+        return { home: [parts.list, parts.mine, parts.enabled, parts.exportActions, ui.side].find(node => node?.contains(active)), key: active?.dataset.key ?? '' };
     }
 
     function settle({ home, key }) {
@@ -594,23 +668,31 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         (home.querySelector(`[data-key="${CSS.escape(key)}"]`) ?? home.querySelector('[data-key]'))?.focus({ preventScroll: true });
     }
 
-    // 启用一支到这一局。target 是工坊上的一支（编号，也许还带着它在哪个工坊），或者是一份读进来的分支包。
+    // 启用一支到这一局。target 是工坊上的一支（编号，也许还带着它在哪个工坊），一份读进来的分支包，或者本机的一支（local）。
     async function enable(target) {
         if (busy || !usable()) return;
         const back = place();
         lock(true);
         try {
-            const server = target.server || serverOf();
             let pkg = target.pkg;
             let branch = target.branch;
+            let server = target.server || '';
+            // 本机的一支：内容就在手边，编号与版本是本机清单上的。
+            if (target.local) {
+                pkg = target.local.pkg;
+                branch = { id: target.local.id, version: target.local.version, name: String(pkg.meta?.name ?? ''), author: String(pkg.meta?.author ?? '') };
+            }
+            server ||= serverOf();
             if (!pkg) ({ branch, pkg } = await createWorkshopApi({ server }).branch(target.id));
             const service = await workshop.open();
             const { warnings } = await service.enable(pkg, { id: branch.id, version: branch.version });
-            // 记进「早先启用过的」只是顺手的事：存不下也不算启用失败。
-            try {
-                await workshop.save({ recent: remember(workshop.recent(), { id: branch.id, version: branch.version, name: branch.name, author: branch.author, server }) });
-            } catch (error) {
-                console.warn(NAME, error);
+            // 工坊上的那一支记进「早先启用过的」只是顺手的事：存不下也不算启用失败。本机的一支不用记，它一直在「我的分支」里。
+            if (!target.local) {
+                try {
+                    await workshop.save({ recent: remember(workshop.recent(), { id: branch.id, version: branch.version, name: branch.name, author: branch.author, server }) });
+                } catch (error) {
+                    console.warn(NAME, error);
+                }
             }
             hideReport();
             // 没有要提醒的事就过一会儿自己收起；有（对着另一版树做的、这一回没写进变量）就留着等玩家看。
@@ -622,9 +704,21 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         } finally {
             lock(false);
         }
-        if (side === 'detail') drawDetail();
+        if (side === 'detail') drawSide();
         if (tab === 'browse' && parts.list) drawBrowse();
+        if (tab === 'mine' && parts.mine) keepFocus(parts.mine, drawMine);
         settle(back);
+    }
+
+    // 还没开局时本机的一支改了：装着的跟着换成最新的一版，不用再点一回。换不了（改得不合法了）就留着原先那一版。
+    async function renew(item) {
+        try {
+            await (await workshop.open()).enable(item.pkg, { id: item.id, version: item.version });
+            return true;
+        } catch (error) {
+            console.warn(NAME, error);
+            return false;
+        }
     }
 
     async function disable(id) {
@@ -642,8 +736,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         } finally {
             lock(false);
         }
-        if (side === 'detail') drawDetail();
+        if (side === 'detail') drawSide();
         if (tab === 'browse' && parts.list) drawBrowse();
+        if (tab === 'mine' && parts.mine) keepFocus(parts.mine, drawMine);
         settle(back);
     }
 
@@ -661,6 +756,16 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         });
     }
 
+    // 传一支分支到工坊。remote 是这一支在工坊那边的编号与地址（给同一支传新版本）；没有就是传一支新的。
+    async function sendPackage(pkg, remote = null) {
+        const settings = workshop.settings();
+        if (!validAuthorKey(settings.key)) {
+            openSettings();
+            throw new Error('传到工坊要有一把作者密钥：在设置里点「起一把新的」，再点「存下来」。');
+        }
+        return createWorkshopApi({ server: remote?.server || settings.server }).upload(pkg, settings.key, remote?.id || '');
+    }
+
     async function forget(id) {
         try {
             await workshop.save({ recent: workshop.recent().filter(item => item.id !== id) });
@@ -669,6 +774,118 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             return report('没有忘掉：' + error.message, [], true);
         }
         drawEnabled();
+    }
+
+    // ---------- 我的分支 ----------
+
+    // 本机的分支：清单在这里，写的那一页在 editor.mjs。正在写着的时候这一页就是编写页。
+    function renderMine() {
+        if (editor.open) return editor.render();
+        const main = ui.main;
+        main.replaceChildren();
+        parts.mine = element('div', '', 'jh-shop-stack');
+        main.append(element('p', '自己写的分支存在插件的设置里，跟着酒馆的账号走：写完当场启用到这一局，不必先传到工坊；要给别人用，再传上去。', 'jh-hint'), parts.mine);
+        drawMine();
+    }
+
+    // 盘上最后选中的那个节点，能从它长出一支分支时才给。
+    const pickable = () => {
+        const node = data?.index.byId.get(picked?.id);
+        return node && parentsFor(typeOf(node), data.contract).some(item => item.id === node.id) ? node : null;
+    };
+
+    function drawMine() {
+        if (!parts.mine) return;
+        keepFocus(parts.mine, () => {
+            const box = parts.mine;
+            box.replaceChildren();
+            const tools = element('div', '', 'jh-shop-actions jh-shop-file-row');
+            tools.append(marked('新写一支', () => editor.start(null), 'jh-action jh-primary', 'write-new'));
+            const node = pickable();
+            if (node) tools.append(marked(`从盘上选中的「${node.name}」写起`, () => editor.start(null, node.id), 'jh-action', 'write-from'));
+            tools.append(marked('从文件读进来接着改', () => ui.import.click(), 'jh-action', 'write-import'));
+            const items = workshop.local();
+            const cards = element('ul', '', 'jh-shop-list');
+            if (!items.length) cards.append(stateBox('本机还没有自己的分支。写一支：给树上的某个节点长出一样新的东西——科技、进化部件或思想，写完当场启用。'));
+            for (const item of items) cards.append(localCard(item));
+            box.append(tools, cards);
+        });
+    }
+
+    function localCard(item) {
+        const pkg = item.pkg;
+        const checked = checkBranch(pkg, data.contract);
+        const state = stateOf(item.id);
+        const card = element('li', '', 'jh-shop-card');
+        const head = element('div', '', 'jh-shop-card-head');
+        head.append(element('strong', String(pkg.meta?.name || '还没有名字的分支')), badge(checked.kind));
+        if (state) head.append(element('span', `${fresh() ? '落笔时带上' : '这一局里'} · 第 ${state.版本} 版`, 'jh-tag is-on'));
+        if (item.remote) head.append(element('span', '传过工坊', 'jh-tag'));
+        const actions = element('div', '', 'jh-shop-card-actions');
+        if (state && !fresh()) actions.append(marked('在盘上看', () => toBoard(state.节点.map(row => row[0]), state.名), 'jh-action', 'look-' + item.id));
+        actions.append(marked('接着写', () => editor.start(item), 'jh-action', 'write-' + item.id));
+        actions.append(...switchButtons(item, () => enable({ local: item })));
+        actions.append(armed('删掉', () => dropLocal(item.id), 'erase-' + item.id));
+        card.append(head, element('p', joins([pkg.meta?.author, `第 ${item.version} 版`, `${pkg.nodes?.length ?? 0} 个节点`, '存于 ' + when(item.saved)]), 'jh-sprout-note'));
+        if (pkg.meta?.summary) card.append(element('p', pkg.meta.summary, 'jh-shop-summary'));
+        const notes = [];
+        if (!checked.nodes.length) notes.push('还没有节点。');
+        else if (checked.problems.length) notes.push(`还有 ${checked.problems.length} 处要补。`);
+        if (item.remote) notes.push(`工坊上的编号是 ${item.remote.id}。`);
+        if (state && state.版本 !== item.version && !fresh()) notes.push(`这一局里开着的是第 ${state.版本} 版：开了局不换版本，新开一局才用得上新改的。`);
+        if (notes.length) card.append(element('p', notes.join(' '), 'jh-hint'));
+        card.append(actions);
+        return card;
+    }
+
+    // 删掉本机的一支。这一局里已经启用的不受影响：装着的那一份跟着这一局走。
+    async function dropLocal(id) {
+        const name = stateOf(id)?.名 ?? workshop.local().find(item => item.id === id)?.pkg?.meta?.name ?? id;
+        // 正在写着的就是这一支：排着队还没存的那一回作罢，写完这一页换回清单。
+        const writing = editor.open && editor.editing(id);
+        if (writing) await editor.discard();
+        try {
+            await workshop.save({ local: workshop.local().filter(item => item.id !== id) });
+        } catch (error) {
+            console.warn(NAME, error);
+            return report('没有删掉：' + error.message, [], true);
+        }
+        hideReport();
+        notice(`已从本机删掉「${name}」。${stateOf(id) ? '这一局里启用着的那一份不受影响。' : ''}`, 7000, true);
+        drawFrame();
+        if (tab === 'mine') renderMine();
+    }
+
+    // 读进来一支分支文件，存进本机，接着改。
+    async function importFile(file) {
+        let pkg;
+        try {
+            pkg = readPackage(await file.text());
+        } catch (error) {
+            return fail('这个文件读不出分支', error);
+        }
+        const id = newBranchId();
+        try {
+            await workshop.save({ local: keep(id, pkg) });
+        } catch (error) {
+            return fail('没有存进本机', error);
+        }
+        drawFrame();
+        editor.start(workshop.local().find(item => item.id === id));
+    }
+
+    const keep = (id, pkg) => keepLocal(workshop.local(), id, pkg);
+
+    // 空的、出错的、等着人的那几块。
+    function stateBox(text, ...controls) {
+        const box = element('li', '', 'jh-shop-state');
+        box.append(element('p', text, 'jh-empty'));
+        if (controls.length) {
+            const row = element('div', '', 'jh-shop-actions');
+            row.append(...controls);
+            box.append(row);
+        }
+        return box;
     }
 
     // ---------- 已启用 ----------
@@ -694,12 +911,15 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             const cards = element('ul', '', 'jh-shop-list');
             if (!entries.length) cards.append(stateBox(fresh() ? '还没有启用的分支。' : '这一局还没有启用工坊的分支。'));
             for (const [id, item] of entries) {
+                const own = workshop.local().find(one => one.id === id);
                 const card = element('li', '', 'jh-shop-card');
                 const head = element('div', '', 'jh-shop-card-head');
                 head.append(element('strong', item.名), badge(item.类型));
+                if (own) head.append(element('span', '本机写的', 'jh-tag'));
                 const actions = element('div', '', 'jh-shop-card-actions');
                 // 还没开局时盘还没长出来，没有什么可看的。
                 if (!fresh()) actions.append(marked('在盘上看', () => toBoard(item.节点.map(row => row[0]), item.名), 'jh-action', 'look-' + id));
+                if (own) actions.append(marked('接着写', () => editor.start(own), 'jh-action', 'write-' + id));
                 actions.append(fresh() ? marked('停用', () => disable(id), 'jh-action', 'drop-' + id) : held('这一局里开着', 'held-' + id));
                 card.append(head, element('p', joins([item.作者, `第 ${item.版本} 版`, `${item.节点.length} 个节点`, fresh() ? '落笔时带上' : '']), 'jh-sprout-note'));
                 if (item.简介) card.append(element('p', item.简介, 'jh-shop-summary'));
@@ -721,18 +941,6 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             file.append(pick, element('span', '别人给的分支文件（.branch.json）：启用了同样进这一局的知识书。', 'jh-field-hint'));
             box.append(count, cards, earlier, file);
         });
-    }
-
-    // 空的、出错的、等着人的那几块。
-    function stateBox(text, ...controls) {
-        const box = element('li', '', 'jh-shop-state');
-        box.append(element('p', text, 'jh-empty'));
-        if (controls.length) {
-            const row = element('div', '', 'jh-shop-actions');
-            row.append(...controls);
-            box.append(row);
-        }
-        return box;
     }
 
     function recentRow(item) {
@@ -891,19 +1099,14 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     async function upload() {
         const result = resultOf();
         if (!result.pkg.nodes.length || result.problems.length) return;
-        const settings = workshop.settings();
-        if (!validAuthorKey(settings.key)) {
-            openSettings();
-            return report('传到工坊要有一把作者密钥：在设置里点「起一把新的」，再点「存下来」。', [], true);
-        }
         if (busy) return;
         const back = place();
         lock(true);
         const send = parts.exportActions.querySelector('[data-key="export-send"]');
         if (send) send.textContent = '正在传…';
         try {
-            const reply = await createWorkshopApi({ server: settings.server }).upload(result.pkg, settings.key);
-            sent = { id: reply.id, server: settings.server };
+            const reply = await sendPackage(result.pkg);
+            sent = { id: reply.id, server: serverOf() };
             hideReport();
             notice(`传上来了：「${result.pkg.meta.name}」的编号是 ${reply.id}。编号和作者密钥一起收好：往后在工坊的网页上改它要这两样。`, 0, true);
         } catch (error) {
@@ -915,6 +1118,28 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         preview();
         settle(back);
     }
+
+    // ---------- 两块子页 ----------
+
+    const kit = {
+        element, button, marked, armed, input, select, field, group, list, badge, report, hideReport, fail, notice, lock, keepFocus,
+        workshop, fresh, usable, stateOf, enabledNow, whyNot, LOCKED, held, switchButtons,
+        contract: () => data.contract, index: () => data.index, era: () => era, pickable,
+        // 本机的清单变了（存了一支、删了一支）：标签上的计数、右边那一栏跟着变。
+        frame: drawFrame,
+        enable, onEnabled, sendPackage, download, openSide, sideHead, branchContent,
+        busy: () => busy,
+        sideIs: which => side === which,
+        // 编写页收起：回到本机的清单。
+        backToList: () => {
+            if (tab === 'mine') renderMine();
+            drawFrame();
+        },
+        // 正在写的那一支存在本机之后，清单上的那一份。
+        renew,
+    };
+    const editor = createEditor({ main: ui.main, kit });
+    const review = createReview({ main: ui.main, side: ui.side, kit });
 
     // ---------- 外面调的 ----------
 
@@ -930,13 +1155,27 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     }
 
     function renderTab() {
+        parts.list = parts.mine = parts.enabled = parts.pick = null;
         if (tab === 'browse') renderBrowse();
+        else if (tab === 'mine') renderMine();
         else if (tab === 'enabled') renderEnabled();
+        else if (tab === 'review') review.render();
         else renderExport();
+    }
+
+    // 右边那一栏收起来但不挪焦点：换页的时候用它。
+    function foldSide() {
+        side = '';
+        ui.side.replaceChildren();
+        review.fold();
+        drawFrame();
     }
 
     async function show(name) {
         if (tab === name) return;
+        // 离开编写页：写着的内容先存进本机。右边开着审核的内容时一并收起。
+        editor.flush();
+        if (side === 'review') foldSide();
         tab = name;
         drawFrame();
         if (!(await enter())) return;
@@ -944,6 +1183,8 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         ui.main.scrollTop = 0;
         // 回到浏览页就重读一遍列表：刚传上去的、别人刚传的都看得见；旧的那一份先留着，不闪一下空白。
         if (tab === 'browse') void loadBrowse();
+        // 审核页每回都重读：别人刚传的、刚举报的都要看得见。
+        if (tab === 'review') void review.reload();
     }
 
     // 切到创意工坊：头一回先把插件自带的数据读出来，再画当前这一页。
@@ -953,18 +1194,27 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         renderTab();
         drawFrame();
         if (tab === 'browse') void loadBrowse();
+        if (tab === 'review') void review.reload();
+    }
+
+    // 面板收起：写着的内容存进本机，免得丢了。
+    function flush() {
+        editor.flush();
     }
 
     // 时代盘每回重读快照之后送来最新的：这一会儿是什么处境、这一刻的变量树。只重画跟着变的那几块。
-    function update({ ready: on, tree: next, phase: place = 'loading' }) {
+    function update({ ready: on, tree: next, phase: place = 'loading', era: now = '', picked: chosen = null }) {
         // 还没开局与开了局之间换了：已启用那一页开头的话与开关也跟着换。
         const flip = phase !== place;
         ready = on;
         tree = next;
         phase = place;
+        era = now;
+        picked = chosen;
         if (!data || host.hidden) return;
         drawFrame();
         if (tab === 'browse' && parts.list) keepFocus(parts.list, drawBrowse);
+        if (tab === 'mine') editor.open ? editor.update() : drawMine();
         if (tab === 'enabled') (flip ? renderEnabled : drawEnabled)();
         if (tab === 'export' && parts.pick) {
             adopt();
@@ -972,17 +1222,29 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             previewStamp = '';
             preview();
         }
+        if (side === 'detail' && detail.shown) drawSide();
     }
+
+    // 从树上长一支分支：时代盘上点了「从这里长一支」。正在写着就往这支分支里加一个节点，不然新写一支。
+    async function grow(id) {
+        if (!(await enter())) return;
+        if (tab !== 'mine') await show('mine');
+        else if (side) closeSide();
+        editor.grow(id);
+    }
+
+    const tabsNow = () => ui.tabs.filter(item => !item.hidden);
 
     for (const item of ui.tabs) {
         item.addEventListener('click', () => void show(item.dataset.tab));
         item.addEventListener('keydown', event => {
-            const at = ui.tabs.indexOf(item);
-            const to = { ArrowRight: (at + 1) % ui.tabs.length, ArrowLeft: (at + ui.tabs.length - 1) % ui.tabs.length, Home: 0, End: ui.tabs.length - 1 }[event.key];
+            const tabs = tabsNow();
+            const at = tabs.indexOf(item);
+            const to = { ArrowRight: (at + 1) % tabs.length, ArrowLeft: (at + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
             if (to === undefined) return;
             event.preventDefault();
-            ui.tabs[to].focus();
-            void show(ui.tabs[to].dataset.tab);
+            tabs[to].focus();
+            void show(tabs[to].dataset.tab);
         });
     }
     ui.settings.addEventListener('click', openSettings);
@@ -991,6 +1253,8 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         if (tab === 'browse') {
             browse.items = [];
             void loadBrowse();
+        } else if (tab === 'review') {
+            void review.reload();
         } else {
             renderTab();
             drawFrame();
@@ -1001,6 +1265,20 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         ui.file.value = '';
         if (file) void enableFile(file);
     });
+    ui.import.addEventListener('change', () => {
+        const file = ui.import.files[0];
+        ui.import.value = '';
+        if (file) void importFile(file);
+    });
+    // 认过的身份有了、没了（密钥换了、退出了）：标签跟着（画框架时写）；正开着审核页而身份没了，就回到浏览页。
+    review.watch(() => {
+        drawFrame();
+        if (tab === 'review' && !review.armed()) {
+            if (side === 'review') closeSide();
+            void show('browse');
+        }
+    });
+    dialog.addEventListener('close', flush);
 
-    return { open, close: () => { host.hidden = true; }, update, visible: () => !host.hidden };
+    return { open, close: () => { flush(); host.hidden = true; }, update, grow, visible: () => !host.hidden };
 }

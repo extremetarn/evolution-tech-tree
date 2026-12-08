@@ -25,12 +25,14 @@ export function patchText(patch, token = '') {
     return `${token ? `<!--jinhua:${token}-->\n` : ''}<JSONPatch>\n${JSON.stringify(patch)}\n</JSONPatch>`;
 }
 
-// 把一条指令填进输入框：单独成行，已经在输入框里的不重复填。返回是否填了。
+// 把一份指令填进输入框：传一行，或者传一个行数组——指令行打头，后面是跟着它的说明。每一行各自单独成行；
+// 输入框里已经有这份指令的指令行时整份不再填。返回是否填了。
 // 指令随玩家的话进了聊天记录，日后重放、重生成，这一步照样成立。
-export function appendDirective(input, line) {
+export function appendDirective(input, lines) {
     if (!input || input.disabled || input.readOnly) throw new Error('酒馆输入框现在不可编辑。');
-    if (input.value.split('\n').includes(line)) return false;
-    input.value = input.value.trimEnd() ? input.value.trimEnd() + '\n' + line : line;
+    const block = Array.isArray(lines) ? lines : [lines];
+    if (input.value.split('\n').includes(block[0])) return false;
+    input.value = (input.value.trimEnd() ? input.value.trimEnd() + '\n' : '') + block.join('\n');
     input.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
 }

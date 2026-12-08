@@ -11,8 +11,9 @@
 // - 开局也是一条指令：创建向导落笔时把玩家的一份数据写进第一句话，结算时照它落笔。开局基线、捏种族的校验
 //   与落笔都在这里算，向导落笔前的预览走的是同一段。
 // - 工坊分支是玩家往树上挂的东西，是个独立的模块：这一局装着哪几支记在会话的元数据里，卡内脚本每回结算把它并进
-//   变量树的 科研.$工坊（workshopOf），再并进索引（indexCatalog 的第二个参数）。叙事写不进；
-//   树上原有的出路、开局基线、阶位都不把它算进去，新芽也不往它上面挂。
+//   变量树的 科研.$工坊（workshopOf），再并进索引（indexCatalog 的第二个参数）。叙事写不进。
+//   并进来之后就是树上的节点：能立项、能研究、能当前置；与新枝一样是一等节点，同类的新芽能挂在它上面。
+//   只有时代原本的家底（出路的门槛）不把它算进去——出路照树上的规定亮。
 
 export const VERSION = '0.2.0';
 
@@ -616,8 +617,9 @@ function sproutEffects(index, scope, raw) {
 // 父节点的类型要对得上。部落及之前，任何种子都能挂；之后科技挂科技类、思想挂市政类、部件挂部件或种子。
 function parentFits(node, grown, type, seedEra) {
     if (grown) return grown.类型 === TYPE_NAMES[type] || (type === 'part' && (seedEra || grown.类型 === '部件'));
-    // 工坊里挂上来的不往上长芽：这一局的新枝只长在树上的东西与更早的新枝上面。
-    if (!node || node.workshop) return false;
+    if (!node) return false;
+    // 工坊里挂上来的与新枝一样是一等节点：同类的新芽就能挂在它下面，不分时代。
+    if (node.workshop) return type === node.category;
     if (node.seed && (seedEra || type === 'part')) return true;
     if (type === 'part') return node.part;
     return (type === 'tech' ? TECH_LANES : THOUGHT_LANES).includes(node.field);
@@ -648,7 +650,7 @@ function acceptSprout(index, st, raw, era) {
     if (!masteredIds(st).has(parent.id)) return bad(`父节点「${parent.name}」还没有掌握。`);
     const seedEra = SEED_ACTS.includes(era.act);
     if (!parentFits(parent.node, parent.grown, type, seedEra)) return bad(`${TYPE_NAMES[type]}挂不到「${parent.name}」下面。`);
-    if (!seedEra && !parent.grown && !parent.node.seed) return bad('文明时代的新芽要挂在种子或更早的新枝下面。');
+    if (!seedEra && !parent.grown && !parent.node.seed && !parent.node.workshop) return bad('文明时代的新芽要挂在种子或更早的新枝下面。');
     const effects = sproutEffects(index, type === 'part' ? 'part' : scopeOf(era), raw?.效果);
     if (!effects) return bad('效果要从效果词表里选一到两项，属于所在的阶段，幅度取词表给出的两档。');
     const keptInEra = Object.values(st.科研.$新枝).filter(item => item.时代 === era.id).length + Object.keys(st.科研.新芽).length;
@@ -1455,12 +1457,16 @@ export function openingData(index) {
             styles: (slot.styles ?? []).map(style => {
                 const name = str(style.name);
                 // base 是样式的本名（向导与落笔都拿它当选项名），describe 为真时要玩家补一句描述。
+                // id 是样式的编号，素材包的图层按它命名；options 是写着“任选”的那几种各自的编号。
                 return {
-                    name, base: styleBase(name), describe: /的(?:描述|部位与形状|位置)$/.test(name),
+                    id: str(style.id), name, base: styleBase(name), describe: /的(?:描述|部位与形状|位置)$/.test(name),
                     requires: str(style.requires), environments: strings(style.environments),
+                    options: list(style.options).map(option => ({ id: str(option?.id), name: str(option?.name) })),
                 };
             }),
         })),
+        // 槽外的附加特征（蹼指、鳃裂、彩羽）：买到就画，不占槽；on 是它挂在身上的哪个部位。
+        extras: table(index, 'extras').map(extra => ({ id: str(extra.id), name: str(extra.name), on: str(extra.on), requires: str(extra.requires) })),
         palette: clone(index.catalog.tables?.palette ?? {}),
         exitKinds: { ...EXIT_NAMES },
         effects: [...index.terms.values()].filter(term => term.scope === 'civil').map(term => ({

@@ -317,27 +317,30 @@ test('入口', async t => {
         globalThis.Mvu = { getMvuData: () => ({ stat_data: structuredClone(withBranch) }) };
         const sources = scan([]);
         await app.fire('worldInfoEntriesLoaded', sources);
-        // 这一回扫描里就带着：三条常驻，工坊的档案、详解与自带条目各一条。
-        assert.deepEqual(flags(sources.chatLore), ['当前科研', '种族与文化', '工坊分支', `档案·ws-${ID}-kiln`, `详情·ws-${ID}-kiln·0`, `自带·${ID}·0`]);
+        // 这一回扫描里就带着：两条常驻，分支的科技档案、详情档案与自带条目各一条。
+        assert.deepEqual(flags(sources.chatLore), ['当前科研', '种族与文化', `档案·ws-${ID}-kiln`, `详情·ws-${ID}-kiln·0`, `自带·${ID}·0`]);
         const entries = Object.values(app.books.get(app.name).entries);
-        assert.deepEqual(flags(entries), ['当前科研', '种族与文化', '工坊分支', `档案·ws-${ID}-kiln`, `详情·ws-${ID}-kiln·0`, `自带·${ID}·0`, '玩家自己写的']);
+        assert.deepEqual(flags(entries), ['当前科研', '种族与文化', `档案·ws-${ID}-kiln`, `详情·ws-${ID}-kiln·0`, `自带·${ID}·0`, '玩家自己写的']);
         const [archive, detail, own] = ['档案', '详情', '自带'].map(kind => entries.find(entry => String(entry.jinhuaWorkshop).startsWith(kind + '·')));
-        assert.match(archive.content, new RegExp(`^<workshop_archive>\\n【工坊档案 试用分支｜试用窑〔ws-${ID}-kiln〕】\\n释义：烧得更匀。`));
-        assert.match(archive.content, /解锁：匀火砖\n<\/workshop_archive>$/);
-        assert.match(detail.content, /^<detail>\n【详情档案 工坊·试用分支｜匀火砖】\n文明 · 定居。\n烧得匀的砖，砌窑最好。\n解锁自｜试用窑〔ws-a1b2c3d4e5f6-kiln〕。\n<\/detail>$/);
-        assert.equal(own.content, '<detail>\n【工坊条目 试用分支】\n这一带的窑都是这么烧的。\n</detail>');
-        // 工坊条目都是绿灯：只看主关键词，开关与树上的档案条目一致。
-        for (const [entry, keys, order, depth] of [[archive, [`/(?<![A-Za-z0-9_])ws-${ID}-kiln(?![A-Za-z0-9_])/i`, '试用窑'], 100, 1], [detail, ['匀火砖'], 5, 2], [own, ['试用窑'], 6, 2]]) {
+        // 正文与树上同一条泳道的科技档案、详情档案同一副架子，不提这支分支是哪儿的。
+        assert.match(archive.content, new RegExp(`^<tech_archive>\\n【科技档案 试用窑｜ws-${ID}-kiln】\\n释义：烧得更匀。`));
+        assert.match(archive.content, /解锁：匀火砖\n<\/tech_archive>$/);
+        assert.match(detail.content, /^<detail>\n【详情档案 匀火砖】\n文明 · 定居。\n烧得匀的砖，砌窑最好。\n解锁自｜试用窑〔ws-a1b2c3d4e5f6-kiln〕。\n<\/detail>$/);
+        assert.equal(own.content, '<detail>\n【详情档案 试用窑】\n这一带的窑都是这么烧的。\n</detail>');
+        assert.ok([archive, detail, own].every(entry => !entry.content.includes('工坊') && !entry.comment.includes('工坊')));
+        // 分支的条目都是绿灯：只看主关键词，开关与树上的档案条目一致。
+        for (const [entry, keys, order, depth] of [[archive, [`/(?<![A-Za-z0-9_])ws-${ID}-kiln(?![A-Za-z0-9_])/i`, '试用窑'], 100, 1], [detail, ['匀火砖'], 5, 2], [own, ['试用窑'], 5, 2]]) {
             assert.deepEqual([entry.key, entry.order, entry.scanDepth], [keys, order, depth], entry.comment);
             assert.ok(!entry.constant && !entry.selective && !entry.caseSensitive && !entry.matchWholeWords && !entry.disable, entry.comment);
         }
-        assert.match(entries.find(entry => entry.jinhuaResident === '工坊分支').content, /^【工坊分支】/);
+        // 分支的节点不另列常驻：在「当前科研」里与树上的可立项同一行写法。
+        assert.match(entries.find(entry => entry.jinhuaResident === '当前科研').content, /\n- 试用窑〔ws-a1b2c3d4e5f6-kiln〕（科技）：烧得更匀。\n/);
 
         // 再扫一回：带着上一回的条目，书不动。
         const before = app.saves.edits;
         const again = scan([...sources.chatLore]);
         await app.fire('worldInfoEntriesLoaded', again);
-        assert.equal(again.chatLore.length, 6);
+        assert.equal(again.chatLore.length, 5);
         assert.equal(app.saves.edits, before);
 
         // 最新一楼的快照里没有了这支分支（早先的楼）：工坊的条目从书里撤掉，玩家自己写的原样留着。

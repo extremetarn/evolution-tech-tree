@@ -9,8 +9,8 @@ import { readFileSync } from 'node:fs';
 import { branchState, checkBranch, contractOf } from '../branch.mjs';
 import { indexCatalog, normalize, openDirective, settle } from '../engine.mjs';
 import {
-    DEFAULT_SERVER, Refused, admit, cleanServer, createWorkshop, createWorkshopApi, enabledOf, newAuthorKey, newBranchId, packageOf, readPackage,
-    readRecent, readWorkshop, remember, retract, validAuthorKey, writeRecent, writeWorkshop,
+    DEFAULT_SERVER, Refused, admit, cleanServer, createWorkshop, createWorkshopApi, enabledOf, keepLocal, linkLocal, newAuthorKey, newBranchId, packageOf, readLocal,
+    readPackage, readRecent, readWorkshop, remember, retract, validAuthorKey, writeLocal, writeRecent, writeWorkshop,
 } from '../workshop.mjs';
 
 const data = name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
@@ -133,6 +133,76 @@ test('与工坊往来：列表、详情、上传、举报', async () => {
     assert.deepEqual(await api.report(ID, '内容不合规矩'), { ok: true });
     assert.deepEqual([calls[5].url, calls[5].init.method, JSON.parse(calls[5].init.body), calls[5].init.headers['X-Author-Key']], [`https://shop.example/api/branches/${ID}/report`, 'POST', { text: '内容不合规矩' }, undefined]);
     assert.ok(calls.every(call => !String(call.init?.body ?? '').includes(KEY)), '密钥不进正文');
+
+    // 管理：总览、读一支分支的内容、隐藏与删除。管理密钥只在请求头里，不带作者密钥，也不进正文。
+    const ADMIN = 'f'.repeat(64);
+    replies.push(json(200, { branches: [{ id: ID }], reports: [] }));
+    assert.deepEqual(await api.adminOverview(ADMIN), { branches: [{ id: ID }], reports: [] });
+    assert.deepEqual([calls[6].url, calls[6].init.method, calls[6].init.headers['X-Admin-Key'], calls[6].init.headers['X-Author-Key'], calls[6].init.body],
+        ['https://shop.example/api/admin', 'GET', ADMIN, undefined, undefined]);
+    replies.push(json(200, { branch: { id: ID, hidden: true }, pkg: { nodes: [1] } }));
+    assert.deepEqual(await api.adminBranch(ADMIN, ID), { branch: { id: ID, hidden: true }, pkg: { nodes: [1] } });
+    assert.deepEqual([calls[7].url, calls[7].init.method, calls[7].init.headers['X-Admin-Key'], calls[7].init.headers['X-Author-Key']],
+        [`https://shop.example/api/admin/branches/${ID}`, 'GET', ADMIN, undefined]);
+    replies.push(json(200, { ok: true }));
+    assert.deepEqual(await api.adminAct(ADMIN, { action: 'hide', id: ID, hidden: true }), { ok: true });
+    assert.deepEqual([calls[8].url, calls[8].init.method, JSON.parse(calls[8].init.body), calls[8].init.headers['X-Admin-Key'], calls[8].init.headers['X-Author-Key']],
+        ['https://shop.example/api/admin', 'POST', { action: 'hide', id: ID, hidden: true }, ADMIN, undefined]);
+    assert.ok(calls.every(call => !String(call.init?.body ?? '').includes(ADMIN) && !String(call.url).includes(ADMIN)), '管理密钥只走请求头');
+    // 管理那边密钥不对：一样翻成一句话。
+    replies.push(json(403, { error: '管理密钥不对。' }));
+    await assert.rejects(api.adminOverview('wrong'), error => error instanceof Refused && error.message === '管理密钥不对。');
+    // 密钥里带了中文：请求头发不出去，直接说清楚，不当成连不上，也不发请求。
+    const sent = calls.length;
+    await assert.rejects(api.adminOverview('一把中文的密钥'), /密钥里只能有英文字母、数字与符号，不能带中文。/);
+    await assert.rejects(api.upload({ nodes: [1] }, '作者密钥'), /密钥里只能有英文字母/);
+    assert.equal(calls.length, sent);
+});
+
+test('本机的分支：存在插件的设置里，内容变了版本加一，传过工坊的记着那边的编号', () => {
+    assert.deepEqual(readLocal(undefined), []);
+    assert.deepEqual(readLocal({ jinhuaTechTree: { local: '不是名单' } }), []);
+    // 读：编号不对的、没有节点的、重复的都不算；版本与时刻不对的回到起初；工坊那边的编号记得不全的不记。
+    const settings = { jinhuaTechTree: { enabled: true, local: [
+        { id: 'ABC', pkg: pkg() }, { id: ID, version: 0, saved: '不是时候', pkg: pkg(), remote: { id: '坏的', server: 'https://shop.example' }, extra: 1 },
+        { id: ID, pkg: pkg({ node: { name: '重复的' } }) }, '不是一支', { id: OTHER, pkg: { nodes: '不是数组' } },
+    ] } };
+    assert.deepEqual(readLocal(settings), [{ id: ID, pkg: pkg(), version: 1, saved: 0, remote: null }]);
+    assert.deepEqual(readLocal({ jinhuaTechTree: { local: [{ id: OTHER, version: 2, saved: 5, pkg: pkg(), remote: { id: ID, server: 'https://shop.example', extra: 1 } }] } }),
+        [{ id: OTHER, version: 2, saved: 5, pkg: pkg(), remote: { id: ID, server: 'https://shop.example' } }]);
+    // 存一支：新来的排最前，版本从一起；内容没变只改时刻；变了版本加一；工坊那边的编号留着。
+    const first = keepLocal([], ID, pkg(), 1000);
+    assert.deepEqual(first, [{ id: ID, version: 1, saved: 1000, pkg: pkg(), remote: null }]);
+    const same = keepLocal(first, ID, structuredClone(pkg()), 2000);
+    assert.deepEqual([same[0].version, same[0].saved], [1, 2000]);
+    const linked = linkLocal(same, ID, { id: OTHER, server: 'https://shop.example', extra: 1 });
+    assert.deepEqual(linked[0].remote, { id: OTHER, server: 'https://shop.example' });
+    assert.deepEqual(linkLocal(linked, OTHER, { id: ID, server: 'x' })[0].remote, { id: OTHER, server: 'https://shop.example' });
+    const changed = keepLocal(linked, ID, pkg({ node: { cost: 900 } }), 3000);
+    assert.deepEqual([changed[0].version, changed[0].saved, changed[0].pkg.nodes[0].cost, changed[0].remote.id], [2, 3000, 900, OTHER]);
+    // 存的是一份拷贝：往后再改手里的那一份，清单里的不跟着变。
+    const mutable = structuredClone(pkg());
+    const kept = keepLocal([], OTHER, mutable);
+    mutable.nodes[0].name = '改了';
+    assert.equal(kept[0].pkg.nodes[0].name, '试用窑');
+    // 再存回清单里已有的那一支：挪到最前面。
+    const two = keepLocal(kept, ID, pkg({ meta: { name: '另一支' }, node: { name: '另一座窑' } }));
+    assert.deepEqual(keepLocal(two, OTHER, pkg()).map(item => item.id), [OTHER, ID]);
+    // 写回设置只留那几样，别的设置不动。
+    const out = { jinhuaTechTree: { enabled: true } };
+    writeLocal(out, changed);
+    assert.deepEqual(out, { jinhuaTechTree: { enabled: true, local: changed } });
+    // 至多 30 支：已经在清单里的那一支再存不受这个限制。
+    let list = [];
+    for (let at = 0; at < 30; at++) list = keepLocal(list, at.toString(16).padStart(12, '0'), pkg({ meta: { name: '分支' + at }, node: { name: '窑' + at } }));
+    assert.equal(list.length, 30);
+    assert.throws(() => keepLocal(list, 'ffffffffffff', pkg()), /本机至多存 30 支分支：删掉几支不用的再存。/);
+    assert.equal(keepLocal(list, list[3].id, pkg({ node: { cost: 901 } })).length, 30);
+    // 合计至多 150 万字。
+    const fat = at => pkg({ meta: { name: '大分支' + at, description: '字'.repeat(61000) } });
+    let heavy = [];
+    for (let at = 0; at < 24; at++) heavy = keepLocal(heavy, at.toString(16).padStart(12, '0'), fat(at));
+    assert.throws(() => keepLocal(heavy, 'ffffffffffff', fat(99)), /本机的分支存满了（合计至多 150 万字）：删掉几支不用的再存。/);
 });
 
 test('与工坊往来：站点报错、应答读不懂、连不上、等太久，都翻成一句话', async () => {
@@ -203,7 +273,8 @@ test('启用之前的核对：格式与规矩、这一局装不装得下', () =>
     }
     assert.equal(Object.keys(current).length, 12);
     assert.throws(() => admit(pkg(), { id: 'cccccccccccc', contract, current }), error => error.message === '这一局的工坊分支已经满了（至多 12 支、240 个节点、40 万字）。');
-    // 取走一支之后就读得进来；清单从快照里读出来也是规范过的那一份。    assert.equal(Object.keys(admit(pkg(), { id: 'cccccccccccc', contract, current: retract(current, '000000000000') }).list).length, 12);
+    // 取走一支之后就读得进来；清单从快照里读出来也是规范过的那一份。
+    assert.equal(Object.keys(admit(pkg(), { id: 'cccccccccccc', contract, current: retract(current, '000000000000') }).list).length, 12);
     assert.deepEqual(enabledOf({ 科研: { $工坊: current } }), current);
     assert.deepEqual(enabledOf(null), {});
     assert.deepEqual(enabledOf({ 科研: {} }), {});

@@ -1,7 +1,7 @@
 // 工坊分支并进规则引擎的单元测试：node --test tests/*.test.mjs
 //
 // 索引怎么收工坊的行、变量树里的工坊清单怎么规范化、插件写来的清单收不收、工坊节点照常立项研究、
-// 清单里不再有的分支怎么清树、出路与开局基线不算它、新芽不往它上面挂。数据用插件自带的 data/，变量树用卡的那一份。
+// 清单里不再有的分支怎么清树、出路与开局基线不算它、新芽与挂在新枝上同一条规矩。数据用插件自带的 data/，变量树用卡的那一份。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -307,15 +307,21 @@ test('停用：树上已经没有的工坊节点从这一局里移除', () => {
     assert.deepEqual(settle(g, state).log, []);
 });
 
-test('新芽不往工坊节点上挂；名字不与工坊的重复', () => {
+test('新芽能挂在工坊节点上，与挂在新枝上同一条规矩；名字不与工坊的重复', () => {
     const settled = settle(index, seed(), { directives: openDirective(sample()) }).state;
     const g = grafted(withBranch(settled));
     let state = settle(g, withBranch(settled)).state;
     state = round(g, round(g, round(g, state, { 立项: [WS.school] }).state).state).state;
     assert.ok(state.科研.$已掌握.includes(WS.school));
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 稳定: 3 } };
-    assert.deepEqual(rejected(round(g, state, { 新芽: [{ ...council, 父节点: WS.school }, { ...council, 名称: '试用学派' }] })), [
-        '新芽「火塘议会」未入册：思想挂不到「试用学派」下面。',
+    // 挂在工坊的思想节点下面：与挂在新枝下面一样，文明时代也收。
+    const kept = round(g, state, { 新芽: [{ ...council, 父节点: WS.school }] });
+    assert.deepEqual(kept.log.filter(line => line.level === 'reject'), []);
+    const sprout = Object.values(kept.state.科研.新芽).find(item => item.名称 === '火塘议会');
+    assert.equal(sprout.父节点, WS.school);
+    // 类型要对得上；名字不与工坊的重复。
+    assert.deepEqual(rejected(round(g, state, { 新芽: [{ ...council, 名称: '大窑芽', 类型: '科技', 小类: '', 父节点: WS.school }, { ...council, 名称: '试用学派' }] })), [
+        '新芽「大窑芽」未入册：科技挂不到「试用学派」下面。',
         '新芽「试用学派」未入册：名称与树上已有的东西重复。',
     ]);
     assert.deepEqual(rejected(round(g, state, { 新芽: [{ ...council, 名称: '大窑', 父节点: WS.kiln }] })), ['新芽「大窑」未入册：父节点「试用窑」还没有掌握。']);

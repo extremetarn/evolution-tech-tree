@@ -18,7 +18,7 @@ import { createLoreStore } from './lorebook.mjs';
 import { createMvuLink } from './mvu-link.mjs';
 import { createPower } from './power.mjs';
 import { clearResident, putResident, residentEntry, residentTexts } from './resident.mjs';
-import { createWorkshop, enabledOf, readRecent, readWorkshop, writeRecent, writeWorkshop } from './workshop.mjs';
+import { createWorkshop, enabledOf, readLocal, readRecent, readWorkshop, writeLocal, writeRecent, writeWorkshop } from './workshop.mjs';
 import { WORKSHOP_FLAG, clearWorkshop, putWorkshop, workshopEntries, workshopEntry } from './workshop-lore.mjs';
 
 const NAME = '进化科研台';
@@ -92,21 +92,24 @@ const loadData = () => (catalogPromise ??= loadCatalog(Engine).catch(error => {
 }));
 const loreStore = createLoreStore(getConversation, { onBound: markChatBook });
 const power = createPower({ getContext: () => getConversation().context, onChange: applyPower });
-// 创意工坊用得上的几样：设置、最近启用过的分支、这一局装着的分支、启用与停用（核对在 workshop.mjs，界面在 shop.mjs）。
+// 创意工坊用得上的几样：设置、最近启用过的分支、本机自己写的分支、这一局装着的分支、启用与停用（核对在 workshop.mjs，界面在 shop.mjs）。
 // chat 是开关记进这段会话的几样：读这一局装着的、存一支进去、去掉一支。
 // 开关的服务只搭一回：它记着上一回没写进快照的那一份，重读快照之前的兜底才认得出同一份。
 let service;
 const workshop = {
     settings: () => readWorkshop(getConversation().context.extensionSettings),
     recent: () => readRecent(getConversation().context.extensionSettings),
+    // 本机自己写的分支：存在插件的设置里，跟着酒馆的账号走。
+    local: () => readLocal(getConversation().context.extensionSettings),
     loaded: () => {
         const stored = metadata()[STORE];
         return isObject(stored) ? stored : {};
     },
     save: patch => updateSettings(settings => {
-        const { recent, ...rest } = patch;
+        const { recent, local, ...rest } = patch;
         if (Object.keys(rest).length) writeWorkshop(settings, rest);
         if (recent) writeRecent(settings, recent);
+        if (local) writeLocal(settings, local);
     }),
     open: () => (service ??= loadData().then(data => createWorkshop({
         link,

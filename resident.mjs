@@ -1,24 +1,20 @@
 // 进化科研台 · 常驻注入
 //
 // 有些东西每一轮都得在叙事眼前，不然写着写着就走了样：现在在研什么、能立项什么，这个种族长什么样、信什么、
-// 有哪些自己的东西，这一局从创意工坊启用了哪些分支。插件把它们写成本会话知识书里的蓝灯条目，内容按最新快照重算，
-// 变了才写盘。这里是算内容与增删条目的部分，不碰文件；知识书的读写接在现成的聊天知识书存取上。
-// 工坊分支按名字触发的那些条目（档案与详解）不在常驻之列，见 workshop-lore.mjs。
+// 有哪些自己的东西。插件把它们写成本会话知识书里的蓝灯条目，内容按最新快照重算，变了才写盘。
+// 这里是算内容与增删条目的部分，不碰文件；知识书的读写接在现成的聊天知识书存取上。
+// 这一局装着的分支按名字触发的那些条目（档案与详解）不在常驻之列，见 workshop-lore.mjs；它的节点在「当前科研」里
+// 与树上原有的节点同一个写法，不另列。
 
-import { nodeStates, resolve, scopeNodes } from './engine.mjs';
-import { STATUS_NAMES } from './era.mjs';
+import { resolve } from './engine.mjs';
 
 // 每一项至多列这么多件；多出的只列名字。
 const LIMIT = 12;
-// 工坊分支里这个时代的节点逐件写到这么多，再多的只列名字。
-const WORKSHOP_LINES = 30;
-const KINDS = { tech: '科技', part: '部件', thought: '思想' };
 
 // 常驻项：名称就是条目的备注。
 export const RESIDENT = [
     { name: '当前科研', order: 930 },
     { name: '种族与文化', order: 931 },
-    { name: '工坊分支', order: 932 },
 ];
 // 条目上认领常驻项的标记。
 export const RESIDENT_FLAG = 'jinhuaResident';
@@ -41,7 +37,7 @@ export function researchText(tree, index, details) {
     lines.push(active.length ? '在研：' : '在研：无');
     for (const [id, project] of active.slice(0, LIMIT)) {
         const node = index.byId.get(id);
-        // 释义：树上的节点看全树里的档案，工坊的节点看分支里写的，长出来的新枝看它自己的说明。
+        // 释义：树上的节点看全树里的档案，这一局装的分支里的节点看分支里写的，长出来的新枝看它自己的说明。
         const summary = details?.get(id)?.summary ?? (node?.workshop ? node.summary : research.$新枝[id]?.说明) ?? '';
         const boost = node?.boost ? `｜提升条件：${node.boost}` : '';
         lines.push(`- ${project.名称}〔${id}〕（${project.类别}）｜${Math.round(project.进度)} / ${project.花费}${boost}${summary ? `｜${summary}` : ''}`);
@@ -90,47 +86,13 @@ export function identityText(tree, index) {
     return lines.join('\n');
 }
 
-// 这一局启用的工坊分支：有哪些，这个时代挂了哪些节点、各自到了哪一步。与「当前科研」同一个写法，申报时点名用。
-// 工坊的部件靠叙事申报取得，所以连价钱一起列着；别的研究类没放开的只写名字。
-export function workshopText(tree, index, era) {
-    const branches = Object.values(tree.科研.$工坊 ?? {});
-    const mine = index.nodes.filter(node => node.workshop);
-    if (!era || !branches.length || !mine.length) return '';
-    const states = nodeStates(index, tree);
-    const scope = new Set(scopeNodes(index, tree).filter(node => node.workshop).map(node => node.id));
-    const names = items => items.map(item => item.name).join('、');
-    const line = node => {
-        const effects = effectText(node.effects, index);
-        const price = `${node.mode === 'buy' ? '进化点' : '研究量'} ${Number(node.cost).toLocaleString('en-US')}`;
-        return `- ${KINDS[node.category] ?? '别类'}·${node.name}〔${node.id}〕：${node.summary}（${price}${effects ? `，${effects}` : ''}）｜${STATUS_NAMES[states.get(node.id)]}`;
-    };
-    const lines = ['【工坊分支】（这一局从创意工坊启用的分支，随每一轮更新；它们的档案与详解也在世界书里，写到名字时带进来）'];
-    lines.push('启用的分支：');
-    for (const branch of branches) lines.push(`- ${branch.名}（${branch.作者}，第 ${branch.版本} 版）${branch.简介 ? `：${branch.简介}` : ''}`);
-    const here = mine.filter(node => scope.has(node.id));
-    const open = here.filter(node => node.category === 'part' || states.get(node.id) !== 'locked');
-    const shut = here.filter(node => node.category !== 'part' && states.get(node.id) === 'locked');
-    lines.push(`这个时代的工坊节点：${open.length ? '' : '无'}`);
-    for (const node of open.slice(0, WORKSHOP_LINES)) lines.push(line(node));
-    if (open.length > WORKSHOP_LINES) lines.push(`其余的只列名字，详情见科研台的工坊页：${names(open.slice(WORKSHOP_LINES))}`);
-    if (shut.length) lines.push(`前置还没到的：${names(shut)}`);
-    const earlier = mine.filter(node => !scope.has(node.id) && states.get(node.id) === 'learned');
-    if (earlier.length) {
-        lines.push('更早的时代掌握的：');
-        for (const node of earlier) lines.push(line(node));
-    }
-    return lines.join('\n');
-}
-
 // 按一份快照算出各常驻项的内容。不是本卡的变量树时返回空对象；没有内容的项不列。
 export function residentTexts(index, details, statData) {
     if (!statData?.文明 || !statData?.科研) return {};
     const { tree, era } = resolve(index, statData);
     // 还没开局的会话（认不出时代）不写任何东西。
     if (!era) return {};
-    const text = {
-        当前科研: researchText, 种族与文化: identityText, 工坊分支: (tree, idx) => workshopText(tree, idx, era),
-    };
+    const text = { 当前科研: researchText, 种族与文化: identityText };
     return Object.fromEntries(RESIDENT.map(item => [item.name, text[item.name](tree, index, details)]).filter(([, content]) => content));
 }
 

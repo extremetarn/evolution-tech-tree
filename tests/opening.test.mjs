@@ -540,9 +540,26 @@ test('给向导的表', () => {
     assert.deepEqual(data.slots.find(slot => slot.id === 'ear').styles.map(style => style.name), ['兽耳（狐耳、猫耳、兔耳、鹿耳、犬耳、熊耳任选）', '鳍耳', '大耳廓']);
     const skin = data.slots.find(slot => slot.id === 'skin').styles;
     assert.deepEqual([skin.find(style => style.name === '硬鳞').environments.length, skin.find(style => style.name === '厚毛').environments.length], [6, 5]);
-    // 样式带着本名；名字本身要玩家补一句描述的，标出来。
-    assert.deepEqual(data.slots.find(slot => slot.id === 'ear').styles[0],
-        { name: '兽耳（狐耳、猫耳、兔耳、鹿耳、犬耳、熊耳任选）', base: '兽耳', describe: false, requires: 'bio_ear_1', environments: [] });
+    // 样式带着编号与本名；名字本身要玩家补一句描述的，标出来。写着任选的带子样式；槽外的附加特征另有一张表，买到就画、不占槽。
+    const styles = data.slots.flatMap(slot => slot.styles);
+    assert.deepEqual(data.slots.find(slot => slot.id === 'ear').styles[0], {
+        id: 'ear_beast', name: '兽耳（狐耳、猫耳、兔耳、鹿耳、犬耳、熊耳任选）', base: '兽耳', describe: false, requires: 'bio_ear_1', environments: [],
+        options: [{ id: 'ear_fox', name: '狐耳' }, { id: 'ear_cat', name: '猫耳' }, { id: 'ear_rabbit', name: '兔耳' },
+            { id: 'ear_deer', name: '鹿耳' }, { id: 'ear_dog', name: '犬耳' }, { id: 'ear_bear', name: '熊耳' }],
+    });
+    assert.ok(styles.every(style => Array.isArray(style.options)), '子样式一律给成清单，没写任选的是空清单');
+    assert.deepEqual(styles.filter(style => style.options.length).map(style => [style.id, style.options]), [
+        ['ear_beast', [{ id: 'ear_fox', name: '狐耳' }, { id: 'ear_cat', name: '猫耳' }, { id: 'ear_rabbit', name: '兔耳' }, { id: 'ear_deer', name: '鹿耳' },
+            { id: 'ear_dog', name: '犬耳' }, { id: 'ear_bear', name: '熊耳' }]],
+        ['wing_true', [{ id: 'wing_feather', name: '羽翼' }, { id: 'wing_bat', name: '蝠翼' }, { id: 'wing_dragon', name: '龙翼' }]],
+    ]);
+    assert.equal(new Set([...styles, ...styles.flatMap(style => style.options || [])].map(style => style.id)).size, 36, '样式与子样式的编号全表不重');
+    assert.ok(styles.every(style => style.id.startsWith(data.slots.find(slot => slot.styles.includes(style)).id + '_')), '样式的编号以所属外观槽的编号起头');
+    assert.deepEqual(data.extras, [
+        { id: 'hand_web', name: '蹼指', on: 'hand', requires: 'bio_web_1' },
+        { id: 'neck_gill', name: '颈侧鳃裂', on: 'neck', requires: 'bio_adapt_gill' },
+        { id: 'head_plumage', name: '彩羽', on: 'head', requires: 'bio_adapt_plumage' },
+    ]);
     assert.deepEqual([skin[0].base, skin[0].describe, skin[1].base, skin[1].describe, skin[2].base, skin[2].describe], ['胎纹', true, '细鳞', true, '硬鳞', false]);
     assert.deepEqual(data.origins.find(item => item.id === 'steppe'), {
         id: 'steppe', name: '温带草原', image: '风吹过的草海', cheap: ['leg', 'ear'], adaptation: 'bio_adapt_runner', tone: '小麦色、栗棕', lean: '畜牧与骑射', skin_third: '厚毛',

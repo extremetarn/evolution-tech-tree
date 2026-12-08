@@ -103,8 +103,8 @@ test('常驻项的文字', () => {
     assert.equal(changeText(index, '科研', 15), '+15%');
 
     const opening = residentTexts(index, details, settle(index, base()).state);
-    // 常驻三项；没有启用工坊分支的局没有「工坊分支」这一项。
-    assert.deepEqual(RESIDENT.map(item => [item.name, item.order]), [['当前科研', 930], ['种族与文化', 931], ['工坊分支', 932]]);
+    // 常驻两项；启用了工坊分支的局也不多出来——分支的节点在「当前科研」里与树上的节点同一个写法。
+    assert.deepEqual(RESIDENT.map(item => [item.name, item.order]), [['当前科研', 930], ['种族与文化', 931]]);
     assert.deepEqual(Object.keys(opening), ['当前科研', '种族与文化']);
     assert.match(opening['当前科研'], /^【当前科研】.*\n在研：无\n可立项：\n- 用火〔seam_fire〕（科技）：把火种留在营地/);
     assert.match(opening['当前科研'], /\n- 石器〔seam_stone_tools〕（科技）：打制石器/);
@@ -175,6 +175,15 @@ test('与 MVU 的接口里不碰界面的部分', () => {
     assert.deepEqual(input.events, ['input', 'input']);
     assert.throws(() => appendDirective({ ...input, disabled: true }, line), /不可编辑/);
     assert.throws(() => appendDirective(null, line), /不可编辑/);
+
+    // 指令行打头、说明跟在后面：整份各自成行；输入框里已经有这份指令的指令行，整份不再填。
+    const note = '（立项说明：接下来让它经由合理的过程被点亮就好。）';
+    input.value = '';
+    assert.equal(appendDirective(input, [line, note]), true);
+    assert.equal(input.value, line + '\n' + note);
+    assert.equal(appendDirective(input, [line, note]), false);
+    assert.equal(input.value, line + '\n' + note);
+    assert.deepEqual(input.events, ['input', 'input', 'input']);
 });
 
 test('卡内脚本带的目录版本', () => {
