@@ -81,7 +81,7 @@ test('研究循环：立项、推进、完成、效果并进产出', () => {
     assert.deepEqual(ready(first.state), ['seam_language']);
     assert.deepEqual(first.state.科研.上轮, { 完成: [], 事件: [] });
     assert.equal(first.state.科研.$轮, 1);
-    assert.deepEqual(first.state.科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [] });
+    assert.deepEqual(first.state.科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' });
 
     const second = round(first.state);
     assert.equal(second.state.科研.在研.seam_fire, undefined);
@@ -353,7 +353,7 @@ test('叙事写的数值被夹回范围；旧写法的二元组也认', () => {
     assert.equal(old.state.文明.稳定, 70);
     assert.deepEqual(old.state.科研.$已掌握, ['seam_fire']);
     assert.deepEqual(old.state.科研.上轮.完成, ['用火', '石器']);
-    assert.deepEqual(normalize({}).科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [] });
+    assert.deepEqual(normalize({}).科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' });
 });
 
 test('只读的界面：解析当前时代、时代范围、盘上的新枝', () => {
@@ -423,16 +423,27 @@ test('设计：编入这一局的奇观与巨构的加成并进修正；文明�
     assert.equal(Object.keys(designsOf(many)).length, DESIGNS.count);
     assert.deepEqual(designsOf(null), {});
 
-    // 文明幕：文明层的词条照算（产出与增速都看得到），星海的词条不起作用；没有加成的不列。
+    // 文明幕：奇观与巨构编入之后先要建，建之前不加成；建筑与节日是风物，不兴土木，也不设造物。
     const opened = base();
     const withDesigns = { ...structuredClone(opened), 文明: { ...structuredClone(opened.文明), $设计: list } };
     const civil = settle(index, withDesigns).state;
-    assert.deepEqual(civil.文明.修正, { 科研: 15, 谍报: 1, 文化: 10, 生产力: 5, 人口增长: 5 });
-    assert.equal(civil.文明.资源.文化, 385);
+    assert.deepEqual(civil.文明.修正, { 科研: 15, 谍报: 1 });
+    assert.deepEqual(Object.keys(civil.文明.造物).sort(), ['戴森球', '金字塔'].sort());
+    assert.deepEqual(Object.values(civil.文明.造物).map(item => item.状态), ['在建', '在建']);
+    assert.equal(civil.文明.资源.文化, 350);
     assert.deepEqual(settle(index, civil).state, civil, '重放是幂等的');
+
+    // 建成之后加成照算：文明层的词条照算（产出与增速都看得到），星海的词条在文明幕不起作用。
+    const built = { ...structuredClone(civil), 文明: { ...structuredClone(civil.文明), 造物: {} } };
+    for (const [name, made] of Object.entries(civil.文明.造物)) {
+        built.文明.造物[name] = { ...made, 状态: '建成', 进度: made.花费 };
+    }
+    const done = settle(index, built).state;
+    assert.deepEqual(done.文明.修正, { 科研: 15, 谍报: 1, 文化: 10, 生产力: 5, 人口增长: 5 });
+    assert.equal(done.文明.资源.文化, 385);
     // 星海幕：文化并进凝聚力、生产力叫矿物，能量、研究、凝聚力照算；换不了的（人口增长）照原名算。
     // 这一份开局数据里原先的科研与谍报是种族能力折出来的，星海幕里感知折成研究（15），潜行没有对应的词条。
-    const stars = settle(index, { ...withDesigns, 科研: { ...withDesigns.科研, $时代: 'interstellar' } }).state;
+    const stars = settle(index, { ...structuredClone(built), 科研: { ...built.科研, $时代: 'interstellar' } }).state;
     assert.deepEqual(stars.文明.修正, { 人口增长: 5, 研究: 25, 矿物: 5, 凝聚力: 15, 能量: 20 });
     assert.equal(stars.文明.资源.物理研究, 1000);
 });

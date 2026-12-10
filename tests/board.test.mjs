@@ -105,7 +105,8 @@ test('常驻项的文字', () => {
     const opening = residentTexts(index, details, settle(index, base()).state);
     // 常驻三项；启用了工坊分支的局也不多出来——分支的节点在「当前科研」里与树上的节点同一个写法。
     assert.deepEqual(Object.keys(opening), ['当前科研', '种族与文化']);
-    assert.match(opening['当前科研'], /^【当前科研】.*\n在研：无\n可立项：\n- 用火〔seam_fire〕（科技）：把火种留在营地/);
+    // 头一行之外先报这个时代的处境：推进力、门槛、走不走得动。
+    assert.match(opening['当前科研'], /^【当前科研】（[^\n]*）\n定居｜推进力 \d+／门槛 40｜前进\n在研：无\n可立项：\n- 用火〔seam_fire〕（科技）：把火种留在营地/);
     assert.match(opening['当前科研'], /\n- 石器〔seam_stone_tools〕（科技）：打制石器/);
     assert.match(opening['当前科研'], /\n上轮：没有值得记的事\n至此 0 轮。$/);
     assert.match(opening['种族与文化'], /^【种族与文化】.*\n茸耳族｜温带森林｜杂食：/);
@@ -128,7 +129,7 @@ test('常驻项的文字', () => {
     };
     const withDesigns = residentTexts(index, details, designed);
     assert.deepEqual(Object.keys(withDesigns), ['当前科研', '种族与文化', '奇观与巨构']);
-    assert.equal(withDesigns['奇观与巨构'], '【奇观与巨构】（这一局立起来的，随每一轮更新）\n- 金字塔（奇观）：文化 +10%、生产力 +5%\n- 戴森球（巨构）：能量 +20%');
+    assert.equal(withDesigns['奇观与巨构'], '【奇观与巨构】（这一局立起来的，随每一轮更新）\n- 金字塔（奇观）未动工：文化 +10%、生产力 +5%\n- 戴森球（巨构）未动工：能量 +20%');
     assert.match(withDesigns['种族与文化'], /\n建筑：\n- 干栏飞檐：水边人家的一套做法。 基座：吊脚高架；取材与做法：竹木为骨。\n节日：\n- 长冬节：时日：冬至前后；习俗：围着火吃一顿。$/);
 
     // 在研的带上提升条件；做完的进上一轮的成果。

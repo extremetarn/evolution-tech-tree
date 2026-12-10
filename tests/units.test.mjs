@@ -52,10 +52,17 @@ test('资源：星海四条产出照基线出，合金没加成时就是原数',
 
 test('资源：巨构给的合金加成真的乘在合金产出上', () => {
     const bare = run(world({ mastered: ['mega_engineering'] }));
-    const withOne = run(world({ mastered: ['mega_engineering'], designs: { mega00000001: { 类: 'megastructure', 名: '试作环', 效: { 合金: 10 } } } }));
+    const made = run(world({ mastered: ['mega_engineering'], designs: { mega00000001: { 类: 'megastructure', 名: '试作环', 效: { 合金: 10 } } } }));
+    // 编入之后先要建，建之前不加成。
+    assert.equal(made.文明.造物.试作环.状态, '在建');
+    assert.equal(made.文明.修正.合金, undefined);
     assert.equal(bare.文明.修正.合金, undefined);
-    assert.equal(withOne.文明.修正.合金, 10);
-    assert.equal(withOne.文明.资源.合金, 880);
+    // 建成之后合金产出跟着涨一成。
+    const built = { ...structuredClone(made), 文明: { ...structuredClone(made.文明) } };
+    built.文明.造物.试作环 = { ...made.文明.造物.试作环, 状态: '建成', 进度: made.文明.造物.试作环.花费 };
+    const after = run(built);
+    assert.equal(after.文明.修正.合金, 10);
+    assert.equal(after.文明.资源.合金, 880);
 });
 
 test('资源：文明层的加成到了星海换成那边的叫法，几条一起抬同一样产出', () => {
@@ -81,7 +88,7 @@ test('资源：文明幕的食物按人头现算，一万人的文明每轮一�
 
 test('资源：史前幕三样都摆得出来，进化点不算每轮产出', () => {
     const st = run(world({ era: 'tribal' }));
-    assert.deepEqual(st.文明.资源, { 食物: 20, 文化: 20, 科研产出: 15 });
+    assert.deepEqual(st.文明.资源, { 食物: 20, 文化: 20, 科研产出: 15, 生产力: 10 });
     assert.ok(!('进化点' in st.文明.资源));
 });
 

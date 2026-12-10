@@ -2002,6 +2002,11 @@
     color: var(--stt-green);
 }
 
+/* 时代停住或坠进废土：这一格得显眼，玩家一眼看见自己停在哪。 */
+.jh-chip-stop .jh-chip-value {
+    color: var(--stt-red);
+}
+
 .jh-meters {
     display: inline-flex;
     flex-wrap: wrap;

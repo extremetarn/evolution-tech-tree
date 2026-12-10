@@ -87,7 +87,7 @@ test('落笔：定居、文明意志、茸耳族的一局', () => {
     assert.deepEqual(文明.时代倾向, { 军事: 0, 经济: 0, 外交: 0, 文化: 0, 科技: 3, 信仰: 0 });
     // 样例里种族有一点感知、侧重求真：科研 +15%；哲学给稳定 +3。
     assert.deepEqual(文明.修正, { 科研: 15, 谍报: 1 });
-    assert.deepEqual(文明.资源, { 科研产出: 460, 文化: 350, 食物: 40 });
+    assert.deepEqual(文明.资源, { 科研产出: 460, 文化: 350, 生产力: 320, 食物: 40 });
     assert.deepEqual(文明.出路, []);
 
     assert.equal(种族.名称, '茸耳族');
@@ -126,7 +126,7 @@ test('落笔：定居、文明意志、茸耳族的一局', () => {
         looks: 种族.样貌, palette: '毛色：栗棕、浅褐、灰褐；发色：黑、深棕、栗、亚麻、赤褐；瞳色：深棕、榛、墨绿、灰；肤色：白皙、浅褐、小麦',
         kept: 0, relics: 0, lost: 0, line: ['原生质', '觉醒', '部落', '定居'], seeds: ['雪中不弃', '火种罐'],
         numbers: { 人口: 4000, 疆域: 1, 稳定: 63, 开放: 50, 军力: 10 },
-        resources: { 科研产出: 460, 文化: 350, 食物: 40 }, bonus: { 科研: 15, 谍报: 1 },
+        resources: { 科研产出: 460, 文化: 350, 生产力: 320, 食物: 40 }, bonus: { 科研: 15, 谍报: 1 },
         research: { count: 3, sample: ['用火', '石器', '语言'] },
     });
     // 空白种子里带着的扮演者那一支被原样接过来，再按模式填。
@@ -256,7 +256,7 @@ test('校验：过往履历、哲学与种子', () => {
     // 兽耳模板的全套：社交 5、感知 4、速度 2、潜行 1。攻击折进军力、社交折进稳定，其余折成修正。
     const beast = open();
     assert.deepEqual([beast.state.文明.稳定, beast.state.文明.军力, beast.state.文明.修正, beast.state.文明.资源],
-        [73, 10, { 科研: 30, 生产力: 10, 谍报: 1 }, { 科研产出: 520, 文化: 350, 食物: 40 }]);
+        [73, 10, { 科研: 30, 生产力: 10, 谍报: 1 }, { 科研产出: 520, 文化: 350, 生产力: 352, 食物: 40 }]);
 });
 
 test('校验：角色页按扮演模式要的东西', () => {
@@ -394,7 +394,7 @@ test('开局基线：部落及之后的主流时代，此前各个时代的节�
     // 定居的二十二件并进修正：人口增长、生产力、文化各 +5%，食物 +10%；感知 4 点折成科研 +20%、速度 2 点折成生产力 +10%，
     // 侧重崇文再给文化 +10%。
     assert.deepEqual(classical.state.文明.修正, { 人口增长: 5, 生产力: 15, 文化: 15, 食物: 10, 科研: 20, 谍报: 1 });
-    assert.deepEqual(classical.state.文明.资源, { 科研产出: 660, 文化: 518, 食物: 1650 });
+    assert.deepEqual(classical.state.文明.资源, { 科研产出: 660, 文化: 518, 生产力: 506, 食物: 1650 });
     assert.deepEqual(classical.state.科研.可立项.map(item => item.ID), ['civic_drama_poetry', 'civic_games_recreation', 'civic_political_philosophy',
         'tech_celestial_navigation', 'tech_currency', 'tech_horseback_riding', 'tech_iron_working', 'tech_engineering', 'tech_shipbuilding']);
     assert.deepEqual([classical.state.文明.人口, classical.state.文明.疆域, classical.state.文明.军力], [150000, 6, 20]);
@@ -404,7 +404,7 @@ test('开局基线：部落及之后的主流时代，此前各个时代的节�
     const tribal = open({ era: 'tribal' });
     assert.deepEqual([tribal.state.文明.人口, tribal.state.文明.疆域, tribal.state.文明.军力], [300, 1, 8]);
     assert.equal(tribal.state.文明.社会形态, '部落联盟');
-    assert.deepEqual(tribal.state.文明.资源, { 食物: 20, 文化: 20, 科研产出: 15 });
+    assert.deepEqual(tribal.state.文明.资源, { 食物: 20, 文化: 20, 科研产出: 15, 生产力: 10 });
     assert.deepEqual(tribal.state.科研.可立项, []);
     // 部落开局可以不写头一样造物：那是部落的头几轮里长出来的东西。
     assert.deepEqual(faults({ era: 'tribal', race: race({ craft: undefined }) }), []);
@@ -428,7 +428,7 @@ test('开局基线：歧路停在分岔处，社会形态是它自己的底色',
     assert.deepEqual(punk.state.科研.$来路.slice(-2), ['industrial', 'steampunk']);
     assert.deepEqual([punk.state.文明.人口, punk.state.文明.疆域, punk.state.文明.军力], [30000000, 30, 45]);
     assert.deepEqual(punk.state.文明.修正, { 人口增长: 5, 生产力: 15, 文化: 5, 食物: 15, 科研: 20, 谍报: 1, 经济指数: 15 });
-    assert.deepEqual(punk.state.文明.资源, { 科研产出: 4020, 文化: 3570, 食物: 345000 });
+    assert.deepEqual(punk.state.文明.资源, { 科研产出: 4020, 文化: 3570, 生产力: 3082, 食物: 345000 });
     assert.equal(punk.state.文明.开放, 60);
 });
 
@@ -442,7 +442,7 @@ test('开局基线：废土按崩溃自的时代给，再分成照常可用、�
     assert.deepEqual(dark.state.科研.$来路, ['protoplasm', 'awakening', 'tribal', 'settled', 'classical', 'dark_age']);
     // 崩溃前的四百人打两折，六个聚落剩两个，军力减半；稳定与开放见底，再按哲学、侧重与特性加减。
     assert.deepEqual([dark.state.文明.人口, dark.state.文明.疆域, dark.state.文明.稳定, dark.state.文明.开放, dark.state.文明.军力], [30000, 2, 43, 30, 10]);
-    assert.deepEqual(dark.state.文明.资源, { 科研产出: 195, 文化: 158, 食物: 330 });
+    assert.deepEqual(dark.state.文明.资源, { 科研产出: 195, 文化: 158, 生产力: 138, 食物: 330 });
     assert.deepEqual(dark.state.科研.可立项.map(item => item.ID), ['waste_clean_water', 'waste_scavenging', 'waste_caravan', 'waste_shelter', 'waste_militia']);
 
     // 歧路之后崩溃的：崩溃自的是那条歧路；机遇从来不在手上，谈不上失传。
@@ -527,7 +527,7 @@ test('给向导的表', () => {
         [{ id: 'seam_farming', name: '农耕聚落' }, { id: 'tech_writing', name: '写作' }, { id: 'civic_code_of_laws', name: '法典' }],
         [{ to: 'classical', name: '古典', kind: 'main' }],
     ]);
-    assert.deepEqual([settled.baseline, settled.line], [{ 科研产出: 400, 文化: 350 }, ['原生质', '觉醒', '部落', '定居']]);
+    assert.deepEqual([settled.baseline, settled.line], [{ 科研产出: 400, 文化: 350, 生产力: 320 }, ['原生质', '觉醒', '部落', '定居']]);
     const steam = data.eras.find(era => era.id === 'steampunk');
     assert.deepEqual([steam.kind, steam.from, steam.exits.map(exit => exit.kind)], ['punk', [{ id: 'industrial', name: '工业' }], ['return', 'leap']]);
     const dark = data.eras.find(era => era.id === 'dark_age');

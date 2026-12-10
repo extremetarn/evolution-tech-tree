@@ -46,6 +46,19 @@ const BUILT_MODES = ['research', 'build'];
 const FOOD_RATE = 0.01;
 // 史前幕留一颗芽要几份口粮。
 const SPROUT_FOOD = 10;
+// 停滞：推进力连续这么多轮压在门槛下，这个时代就停住。
+export const STAGNATION_ROUNDS = 3;
+// 坠落：稳定跌到这个数以下，末日事件的申报才成立；复兴要稳定回到后一个数，人口不低于坠落时。
+const DOOM_STABLE = 30;
+export const REVIVE_STABLE = 40;
+// 失传的东西在复兴之后按这个折找回。
+const LOST_DISCOUNT = 0.4;
+// 废土里止不住跌：推进力连着三轮压在这个数以下，这一局就从废土坠到归零。
+export const ZEROING_PRESSURE = 30;
+// 造物的工期（轮）：奇观中等，巨构最长；花费照当时的每轮产出来算。建筑与节日是风物，不兴土木。
+const BUILD_ROUNDS = { wonder: 8, megastructure: 12 };
+// 造物吃什么：星海吃合金，其余幕吃生产力。
+const BUILD_METERS = { stars: '合金', civil: '生产力' };
 // 文明层里夹在某个范围里的量。
 const BOUNDED = { 人口: [0, Infinity], 疆域: [0, Infinity], 稳定: [0, 100], 开放: [0, 100], 军力: [0, Infinity] };
 const BOUNDED_DEFAULT = { 稳定: 50, 开放: 50 };
@@ -359,6 +372,27 @@ export function normalize(input) {
     // 设计是个独立的模块，由插件写进来，这里只认：写得不成样子的不收，不让一件坏设计挡住整局。
     文明.$设计 = designsOf(文明.$设计);
     文明.出路 = list(文明.出路).filter(isObject).map(item => ({ ...item }));
+    // 推进力与停滞：状态由脚本按推进力判；走过的路、末日志、造物三张表都由脚本记账。
+    文明.状态 = ['前进', '停滞', '废土'].includes(文明.状态) ? 文明.状态 : '';
+    文明.推进力 = num(文明.推进力);
+    文明.走过的路 = Object.fromEntries(Object.entries(plain(文明.走过的路)).map(([era, row]) => {
+        const walk = plain(row);
+        return [era, { 从哪来: str(walk.从哪来), 进入纪年: str(walk.进入纪年), 离开纪年: str(walk.离开纪年), 停滞多久: num(walk.停滞多久) }];
+    }));
+    文明.末日志 = Object.fromEntries(Object.entries(plain(文明.末日志)).map(([key, row]) => {
+        const log = plain(row);
+        return [key, {
+            崩溃自: str(log.崩溃自), 诱因: str(log.诱因), 废土: str(log.废土), 坠深: str(log.坠深),
+            人口: num(log.人口), 逆向工程: log.逆向工程 === true, 复兴于: str(log.复兴于),
+        }];
+    }));
+    文明.造物 = Object.fromEntries(Object.entries(plain(文明.造物)).map(([name, row]) => {
+        const made = plain(row);
+        return [name, {
+            类别: str(made.类别), 解锁节点: str(made.解锁节点), 状态: made.状态 === '建成' ? '建成' : '在建',
+            进度: num(made.进度), 花费: num(made.花费), 建成纪年: str(made.建成纪年),
+        }];
+    }));
     for (const key of Object.keys(BOUNDED)) 文明[key] = num(文明[key], BOUNDED_DEFAULT[key] ?? 0);
     种族.$已掌握 = strings(种族.$已掌握);
     科研.在研 = Object.fromEntries(Object.entries(plain(科研.在研)).map(([id, item]) => {
@@ -372,6 +406,7 @@ export function normalize(input) {
     科研.申报 = {
         立项: strings(declared.立项), 完成: strings(declared.完成), 触发: strings(declared.触发),
         新芽: list(declared.新芽).filter(isObject).map(item => ({ ...item })),
+        破局: str(declared.破局), 末日: str(declared.末日), 复兴: str(declared.复兴),
     };
     const record = item => ({
         类型: str(item?.类型), 小类: str(item?.小类), 名称: str(item?.名称), 父节点: str(item?.父节点),
@@ -584,6 +619,8 @@ function researchable(index, st, era, mastered) {
     const busy = busyLanes(index, st, era);
     return index.nodes.filter(node => BUILT_MODES.includes(node.mode) && !node.conditions.length && !mastered.has(node.id)
         && !(node.id in st.科研.在研) && !busy.has(node.field) && inScope(index, st, era, node)
+        // 失传的东西在废土里造不出来：等复兴之后按旧世界的痕迹打折找回。
+        && !(era.kind === 'wasteland' && st.科研.$失传.includes(node.id))
         && !unmet(node, mastered).length && tierOpen(index, node, era, mastered) && formAllows(index, st, node))
         .sort((first, second) => first.cost - second.cost || first.position - second.position);
 }
@@ -617,9 +654,137 @@ function exits(index, st, era, mastered) {
         } else if (exit.kind === 'leap' || exit.kind === 'return') {
             lit = (when.all ?? []).every(id => mastered.has(id)) && (!when.social_any || when.social_any.includes(st.文明.社会形态));
         }
-        // 复兴与归零由坠落与复兴的规则判定，不在这里亮。
+        // 复兴与归零由坠落与复兴的规则判定，不在这里亮。停住的时代与废土的门槛都冻着：亮不起来。
+        if (st.文明.状态 !== '前进') lit = false;
         return { to: exit.to, kind: exit.kind, name: index.eras.get(exit.to)?.name ?? exit.to, lit, done, total: own.length };
     });
+}
+
+// ---------- 推进力、停滞、坠落与复兴 ----------
+
+// 这一时代的推进力门槛。
+const pressureGate = era => num(era?.pressure, 40);
+
+// 造物吃什么：星海吃合金，其余幕吃生产力。
+export const buildMeter = era => BUILD_METERS[scopeOf(era) === 'stars' ? 'stars' : 'civil'];
+
+// 一件造物的花费：当时那条泳道每轮产出的若干倍。编入那一刻定死，之后换时代也不改。
+function buildCost(st, era, cls) {
+    const rounds = BUILD_ROUNDS[cls] ?? 8;
+    const meter = buildMeter(era);
+    const flow = num(st.文明.资源?.[meter]) || num(era?.baseline?.[meter]);
+    return Math.max(rounds, Math.round(rounds * flow));
+}
+
+// 推进力（0–100）：学识、开放、稳定三样合成。学识按这个时代每轮产出相对基线的倍数算，开放与稳定照读数。
+function pressureOf(index, st, era) {
+    const meters = Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter)
+        .filter((meter, at, all) => meter && all.indexOf(meter) === at && meter in (era?.baseline ?? {}));
+    const ratio = meters.length
+        ? meters.reduce((sum, meter) => sum + num(st.文明.资源?.[meter]) / Math.max(1, num(era.baseline[meter])), 0) / meters.length
+        : 1;
+    return Math.round(Math.max(0, Math.min(100, Math.min(45, 30 * ratio) + num(st.文明.开放) * 0.3 + num(st.文明.稳定) * 0.4)));
+}
+
+// 这个时代在 走过的路 里的那一笔：没有就立一笔。
+function walkOf(st, era, from = '') {
+    const walk = st.文明.走过的路[era.id] ?? { 从哪来: from, 进入纪年: st.文明.纪年, 离开纪年: '', 停滞多久: 0 };
+    st.文明.走过的路[era.id] = walk;
+    return walk;
+}
+
+// 最近一笔还没复兴的坠落。
+function openDoom(st) {
+    const rows = Object.entries(st.文明.末日志).sort(([first], [second]) => Number(second) - Number(first));
+    const row = rows.find(([, log]) => !log.复兴于);
+    return row ? row[1] : null;
+}
+
+// 坠落起点往前退一格：前一个主流时代。
+function beforeEra(index, era) {
+    const line = mainline(index, era).map(item => item.id).filter(id => id !== era.id);
+    return index.eras.get(line.at(-1)) ?? index.eras.get('medieval');
+}
+
+// 坠落：末日事件由叙事申报，稳定见底才成立。深浅看稳定跌到哪——劫后留在原时代吃一轮重罚，废土与归零进废土。
+function doom(index, st, era, note) {
+    const reason = str(st.科研.申报.末日);
+    if (!reason) return undefined;
+    if (era.kind === 'wasteland') return note(`末日「${reason}」未受理：已经在废土里了。`, 'reject');
+    const table = era.apocalypse ?? [];
+    if (!table.length) return note(`末日「${reason}」未受理：${era.name}没有末日事件。`, 'reject');
+    if (!table.includes(reason)) return note(`末日「${reason}」未受理：${era.name}的末日是${table.join('、')}。`, 'reject');
+    const steady = num(st.文明.稳定);
+    if (steady > DOOM_STABLE) return note(`末日「${reason}」未受理：稳定还有 ${steady}，还没到天塌的时候。`, 'reject');
+    const depth = steady <= 10 ? '归零' : steady <= 20 ? '废土' : '劫后';
+    const before = Math.round(num(st.文明.人口));
+    const key = String(Object.keys(st.文明.末日志).length + 1);
+    if (depth === '劫后') {
+        st.文明.稳定 = Math.max(0, steady - 20);
+        st.文明.人口 = Math.round(before * 0.8);
+        st.文明.军力 = Math.round(num(st.文明.军力) * 0.8);
+        st.文明.末日志[key] = { 崩溃自: era.id, 诱因: reason, 废土: '', 坠深: depth, 人口: before, 逆向工程: false, 复兴于: '' };
+        return note(`「${reason}」压在头上：文明元气大伤，好歹立住了。`, 'info');
+    }
+    const waste = index.eras.get(era.falls_to);
+    if (!waste) return note(`末日「${reason}」未受理：${era.name}没有对应的废土。`, 'reject');
+    const had = masteredIds(st);
+    const base = openingBase(index, waste);
+    st.科研.$已掌握 = [...base.kept].filter(id => had.has(id));
+    st.科研.$遗存 = [...base.relics].filter(id => had.has(id));
+    st.科研.$失传 = [...base.lost];
+    // 手上的活都停了：废土里重新起头，长出来的新枝照旧留着。
+    for (const id of Object.keys(st.科研.在研)) {
+        if (!st.科研.$已掌握.includes(id) && !st.科研.$新枝[id]) delete st.科研.在研[id];
+    }
+    st.科研.$时代 = waste.id;
+    st.科研.$来路.push(waste.id);
+    st.文明.人口 = Math.max(1, Math.round(before * WASTELAND_SCALE.人口));
+    st.文明.疆域 = Math.max(0, Math.round(num(st.文明.疆域) * WASTELAND_SCALE.疆域));
+    st.文明.军力 = Math.round(num(st.文明.军力) * WASTELAND_SCALE.军力);
+    st.文明.稳定 = WASTELAND_SCALE.稳定;
+    st.文明.开放 = WASTELAND_SCALE.开放;
+    st.文明.末日志[key] = {
+        崩溃自: era.id, 诱因: reason, 废土: waste.id, 坠深: depth, 人口: before,
+        逆向工程: depth === '归零' && st.科研.$遗存.length > 0, 复兴于: '',
+    };
+    return note(`「${era.name}」塌了：${reason}。文明坠进${waste.name}。`, 'info');
+}
+
+// 复兴：人口与稳定回到门槛，手里又有旧世界的钥匙（一件遗存的造法、一位记得的人、一处完整的遗迹）。
+function revive(index, st, era, note) {
+    const key = str(st.科研.申报.复兴);
+    if (!key) return undefined;
+    if (era.kind !== 'wasteland') return note('复兴未受理：现在不在废土里。', 'reject');
+    const log = openDoom(st);
+    if (!log) return note('复兴未受理：没有要复兴的坠落。', 'reject');
+    const steady = num(st.文明.稳定);
+    if (steady < REVIVE_STABLE) return note(`复兴未受理：稳定要回到 ${REVIVE_STABLE}，现在是 ${steady}。`, 'reject');
+    if (num(st.文明.人口) < log.人口) return note(`复兴未受理：人口要回到坠落时的 ${log.人口}。`, 'reject');
+    const crash = index.eras.get(log.崩溃自) ?? era;
+    // 归零的文明要一步回到坠落前，得先把遗存一件件重新造出来（逆向工程）；造不回来就退回中世纪。
+    const undone = log.逆向工程 && st.科研.$遗存.every(id => st.科研.$已掌握.includes(id));
+    const target = log.坠深 === '归零' ? (undone ? beforeEra(index, crash) : index.eras.get('medieval')) : beforeEra(index, crash);
+    if (!target) return note('复兴未受理：认不出该回到哪个时代。', 'reject');
+    st.科研.$时代 = target.id;
+    st.科研.$来路.push(target.id);
+    log.复兴于 = st.文明.纪年 || '复兴之年';
+    st.科研.上轮.事件.push(`复兴：${key}。文明回到${target.name}。`);
+    return note(`「${target.name}」重新立起来了（${key}）。`, 'done');
+}
+
+// 破局：推进力回到门槛以上，再来一件外来冲击、改革功业或机遇，时代才重新往前走。
+function rally(index, st, era, note) {
+    const why = str(st.科研.申报.破局);
+    if (!why) return undefined;
+    if (era.kind === 'wasteland') return note('破局未受理：废土里的出路是复兴。', 'reject');
+    if (st.文明.状态 !== '停滞') return note('破局未受理：这个时代没有停滞。', 'reject');
+    const gate = pressureGate(era);
+    if (num(st.文明.推进力) < gate) return note(`破局未受理：推进力 ${num(st.文明.推进力)} 还没回到 ${gate}。`, 'reject');
+    walkOf(st, era).停滞多久 = 0;
+    st.文明.状态 = '前进';
+    st.科研.上轮.事件.push(`破局：${why}。`);
+    return note(`破局：${why}。`, 'info');
 }
 
 // 图上每个节点的状态：learned 已掌握、active 在研、ready 可立项、event 等事件取得、locked 未放开。
@@ -709,6 +874,10 @@ function start(index, st, ref, era, note) {
         if (grown.阶段 !== '待研') return note(`「${name}」已经长成，不必再立项。`, 'reject');
     } else {
         if (mastered.has(id)) return note(`「${name}」已经掌握，不必再立项。`, 'reject');
+        // 失传的先说话：它本来就不在废土的范围里，说范围会盖住真正的原因。
+        if (era.kind === 'wasteland' && st.科研.$失传.includes(id)) {
+            return note(`立项「${name}」未受理：这件已经失传，废土里造不出来，等复兴之后照旧世界的痕迹找。`, 'reject');
+        }
         if (!inScope(index, st, era, node)) return note(`${verb}「${name}」未受理：不在${era.name}的科技范围里。`, 'reject');
         if (!BUILT_MODES.includes(node.mode) || node.conditions.length) return note(`${verb}「${name}」未受理：这一件靠事件取得，不走研究。`, 'reject');
         if (unmet(node, mastered).length) return note(`${verb}「${name}」未受理：前置还没满足。`, 'reject');
@@ -719,10 +888,14 @@ function start(index, st, ref, era, note) {
     if (busyLanes(index, st, era).has(lane)) {
         return note(`${verb}「${name}」未受理：${index.catalog.lanes?.[lane]?.name ?? '这条泳道'}已经有一项在研。`, 'reject');
     }
+    // 失传的东西走回那个时代之后按四折找回（废土里那一关在上面拦过了）。遗存是还能用、造不出来的，重造就是逆向工程。
+    const lost = !grown && st.科研.$失传.includes(id) && !mastered.has(id);
+    const relic = !grown && st.科研.$遗存.includes(id);
+    const cost = grown ? grown.花费 : Math.round(num(node.cost) * (lost ? LOST_DISCOUNT : 1));
     st.科研.在研[id] = {
         名称: name,
-        类别: grown ? `新枝·${grown.类型}` : node.laneName,
-        花费: grown ? grown.花费 : node.cost,
+        类别: grown ? `新枝·${grown.类型}` : relic ? '逆向工程' : node.laneName,
+        花费: cost,
         进度: 0,
         新立: true,
     };
@@ -742,11 +915,37 @@ function boost(index, st, ref, note) {
     return note(`「${target.name}」的提升成立（${node.boost}），进度 +${gain}。`, 'info');
 }
 
-// 每一轮给在研的项目加进度；这一回刚立项的从下一轮算起。
+// 每一轮给在研的项目加进度；这一回刚立项的从下一轮算起。停滞的时代研究减速，造物照常。
 function advance(index, st, era) {
-    for (const [id, project] of Object.entries(st.科研.在研)) {
-        if (!project.新立) project.进度 += num(st.文明.资源[index.catalog.lanes?.[laneOf(index, st, id, era)]?.meter]);
+    const walk = walkOf(st, era);
+    // 废土里数的是另一笔账：推进力压到底还止不住，就不是停住，是坠到归零。
+    const wasteland = era.kind === 'wasteland';
+    if (wasteland ? num(st.文明.推进力) <= ZEROING_PRESSURE : num(st.文明.推进力) < pressureGate(era)) walk.停滞多久 += 1;
+    else walk.停滞多久 = 0;
+    if (wasteland && num(walk.停滞多久) >= STAGNATION_ROUNDS) {
+        zeroing(st, era);
+    } else if (!wasteland && num(walk.停滞多久) === STAGNATION_ROUNDS) {
+        st.科研.上轮.事件.push(`时代停住了${era.stagnation ? `：${era.stagnation}` : ''}。`);
     }
+    const stalled = wasteland || num(walk.停滞多久) >= STAGNATION_ROUNDS;
+    for (const [id, project] of Object.entries(st.科研.在研)) {
+        if (project.新立) continue;
+        const meter = index.catalog.lanes?.[laneOf(index, st, id, era)]?.meter;
+        project.进度 += Math.round(num(st.文明.资源[meter]) * (stalled ? 0.5 : 1));
+    }
+    const build = buildMeter(era);
+    for (const made of Object.values(st.文明.造物)) {
+        if (made.状态 === '在建') made.进度 += num(st.文明.资源?.[build]);
+    }
+}
+
+// 废土里止不住跌：这一局的坠深从废土改成归零，复兴的去处也跟着换（回到中世纪）。遗存照旧还在。
+function zeroing(st, era) {
+    const log = openDoom(st);
+    if (!log || log.坠深 === '归零') return;
+    log.坠深 = '归零';
+    log.逆向工程 = st.科研.$遗存.length > 0;
+    st.科研.上轮.事件.push(`「${era.name}」里止不住地跌：记得旧世界的人也没了，这一局坠到了归零。`);
 }
 
 // 点数的词条落在同名的文明层字段上；百分比的在派生时并进修正。
@@ -772,6 +971,18 @@ function complete(index, st, note) {
         applyPoints(st, effects);
         st.科研.上轮.完成.push(project.名称);
         note(project.类别 === '巨构' ? `巨构「${project.名称}」建成。` : `「${project.名称}」研究完成。`, 'done');
+        // 树上的巨构建成之后，也记进文明造了什么。
+        if (project.类别 === '巨构') {
+            st.文明.造物[project.名称] = { 类别: 'megastructure', 解锁节点: id, 状态: '建成', 进度: project.花费, 花费: project.花费, 建成纪年: st.文明.纪年 };
+        }
+    }
+    // 造物：进度到了就算建成，建成之后它的加成才开始算。
+    for (const [name, made] of Object.entries(st.文明.造物)) {
+        if (made.状态 !== '在建' || made.进度 < made.花费) continue;
+        made.状态 = '建成';
+        made.建成纪年 = st.文明.纪年;
+        st.科研.上轮.完成.push(name);
+        note(`「${name}」建成。`, 'done');
     }
 }
 
@@ -931,11 +1142,20 @@ function derive(index, st, era) {
         const focus = FOCUS_EFFECTS[st.文明.起始侧重];
         for (const [term, value] of Object.entries(focus?.bonus ?? {})) add(FOCUS_TERMS[term]?.[scope] ?? term, value);
     }
+    // 奇观与巨构编入这一局之后要建：编入那一刻定下工期与花费，建成之后它的加成才开始算（见 complete）。
+    if (era) {
+        for (const made of Object.values(st.文明.$设计)) {
+            if (!BUILD_ROUNDS[made.类] || st.文明.造物[made.名]) continue;
+            st.文明.造物[made.名] = { 类别: made.类, 解锁节点: '', 状态: '在建', 进度: 0, 花费: buildCost(st, era, made.类), 建成纪年: '' };
+        }
+    }
     // 编入这一局的奇观与巨构带的加成：词条属于所在的幕就照算；文明层的词条到了星海幕换成那边的叫法（与侧重、
     // 种族能力同一张换名表），换不了的照原名算；星海的词条在文明幕不起作用。
     if (era) {
         const scope = scopeOf(era);
         for (const made of Object.values(st.文明.$设计)) {
+            // 奇观与巨构要建成才给加成；编入之后还在建，加成先不那么算。
+            if (st.文明.造物[made.名] && st.文明.造物[made.名].状态 !== '建成') continue;
             for (const [term, value] of Object.entries(made.效 ?? {})) {
                 if (!termLive(index, term, scope)) continue;
                 add(index.terms.get(term).scope === scope ? term : FOCUS_TERMS[term]?.[scope] ?? term, num(value));
@@ -963,6 +1183,13 @@ function derive(index, st, era) {
         st.文明.幕 = index.acts.get(era.act)?.name ?? era.act;
         st.文明.时代 = era.name;
     }
+    // 推进力与停滞：推进力由产出与读数算；停滞由连续几轮的推进力定下来的。废土另算一档：那不是停住，是换了一种处境。
+    if (era) {
+        st.文明.推进力 = pressureOf(index, st, era);
+        const walk = walkOf(st, era, str(st.文明.走过的路[era.id]?.从哪来) || (era.from ?? [])[0] || '');
+        st.文明.状态 = era.kind === 'wasteland' ? '废土' : num(walk.停滞多久) >= STAGNATION_ROUNDS ? '停滞' : '前进';
+    }
+    // 奇观与巨构编入这一局之后要建：编入那一刻定下工期与花费，建成之后它的加成才开始算（见 complete）。
     st.科研.可立项 = researchable(index, st, era, mastered).map(node => ({ ID: node.id, 名称: node.name, 类别: node.laneName }));
     st.文明.出路 = exits(index, st, era, mastered).filter(exit => exit.lit).map(exit => ({ 去向: exit.name, 类型: EXIT_NAMES[exit.kind] ?? exit.kind }));
 }
@@ -1057,6 +1284,11 @@ export function settle(index, input, pass = {}) {
     if (round) advance(index, st, era);
     complete(index, st, note);
     for (const ref of st.科研.申报.完成) obtain(index, st, ref, era, note);
+    // 末日、复兴、破局都在这一份申报里过一遍：坠落会把时代换掉，后面的账跟着换。
+    doom(index, st, era, note);
+    revive(index, st, era, note);
+    rally(index, st, era, note);
+    era = eraOf(index, st);
 
     st.科研.申报.新芽.forEach((raw, position) => {
         if (position >= SPROUT_BATCH) return note(`新芽「${str(raw?.名称, '（未命名）')}」未入册：一次至多递交 ${SPROUT_BATCH} 颗。`, 'reject');
@@ -1077,7 +1309,7 @@ export function settle(index, input, pass = {}) {
     schedule(index, st, era, note, fresh);
     clamp(st);
     derive(index, st, era);
-    st.科研.申报 = { 立项: [], 完成: [], 触发: [], 新芽: [] };
+    st.科研.申报 = { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' };
     for (const project of Object.values(st.科研.在研)) delete project.新立;
     if (round) st.科研.$轮 += 1;
     st.科研.$日志 = log.slice(-LOG_LINES).map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);

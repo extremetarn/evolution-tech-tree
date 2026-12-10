@@ -93,8 +93,14 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
     function renderStatus() {
         const { tree, era, act } = model;
         const civ = tree.文明;
+        // 推进力的门槛写在这个时代的数据里：多数时代 40，歧路 55，星海 45，废土不受它约束。
+        const push = chip('推进力', String(civ.推进力), 'jh-chip-push');
+        push.title = era.kind === 'wasteland'
+            ? '废土不受推进力约束：研究慢一半，出路是复兴'
+            : `门槛 ${era.pressure ?? 0}：连续 ${Engine.STAGNATION_ROUNDS} 轮低于门槛，时代停住`;
+        const season = chip('状态', civ.状态 || '—', civ.状态 === '前进' ? '' : 'jh-chip-stop');
         elements.facts.replaceChildren(
-            chip('幕', act), chip('时代', era.name), chip('纪年', civ.纪年 || '—'), chip('社会形态', civ.社会形态 || '—'),
+            chip('幕', act), chip('时代', era.name), chip('纪年', civ.纪年 || '—'), season, push, chip('社会形态', civ.社会形态 || '—'),
             chip('人口', Engine.countText(civ.人口)), chip('疆域', String(civ.疆域)), chip('稳定', String(civ.稳定)),
             chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('轮次', String(tree.科研.$轮)),
         );
@@ -108,7 +114,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
 
         elements.research.replaceChildren();
         const active = Object.entries(tree.科研.在研);
-        if (!active.length) elements.research.append(element('p', '没有在研的项目。在图上点一个亮边的节点立项。', 'jh-empty'));
+        if (!active.length && !Object.keys(civ.造物).length) elements.research.append(element('p', '没有在研的项目。在图上点一个亮边的节点立项。', 'jh-empty'));
         for (const [id, project] of active) {
             const row = element('div', '', 'jh-project');
             const ratio = project.花费 > 0 ? Math.min(1, project.进度 / project.花费) : 0;
@@ -120,6 +126,19 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 bar,
             );
             row.addEventListener('click', () => select(id));
+            elements.research.append(row);
+        }
+        // 在研下面是造物：奇观与巨构编入之后还要建，进度按每轮的生产力（星海是合金）走，建成了才加成。
+        const meter = Engine.buildMeter(era);
+        for (const [name, made] of Object.entries(civ.造物)) {
+            const row = element('div', '', 'jh-project');
+            const ratio = made.花费 > 0 ? Math.min(1, made.进度 / made.花费) : 0;
+            const bar = element('div', '', 'jh-bar');
+            bar.append(Object.assign(element('i'), { style: `width:${Math.round(ratio * 100)}%` }));
+            const note = made.状态 === '建成'
+                ? `${made.类别 === 'wonder' ? '奇观' : '巨构'} · 建成`
+                : `${made.类别 === 'wonder' ? '奇观' : '巨构'} · ${Math.round(made.进度)} / ${made.花费} ${meter}`;
+            row.append(element('strong', name), element('span', note, 'jh-project-note'), bar);
             elements.research.append(row);
         }
 
