@@ -154,7 +154,7 @@ test('提升：叙事申报触发，进度按比例补上，一件只提升一�
 
 test('完成：靠事件取得的东西由叙事申报，研究类的不收', () => {
     const settled = round(base(), { 完成: ['seam_fire'] });
-    assert.match(rejected(settled)[0], /完成「用火」未受理：研究类的节点进度到了才算完成/);
+    assert.match(rejected(settled)[0], /完成「用火」未受理：走研究与动工的东西，进度到了才算完成/);
 
     const medieval = base();
     medieval.文明.时代 = '中世纪';

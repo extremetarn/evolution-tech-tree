@@ -38,8 +38,14 @@ const SEED_ACTS = ['germination', 'prehistory'];
 const SPROUT_SCOPE = { germination: 'civil', prehistory: 'civil', civilization: 'civil', wasteland: 'civil', stars: 'stars', ascension: 'stars' };
 // 星海那边的三项产出。
 const STAR_METERS = ['物理研究', '社会研究', '工程研究'];
-// 每轮产出的名称与效果词条对不上的几项。
+// 每轮产出的名称与效果词条对不上的几项：词表的 base 没写清时照这张旧表。
 const RESOURCE_TERMS = { 科研产出: '科研', 物理研究: '研究', 社会研究: '研究', 工程研究: '研究' };
+// 往池子里投料就能推进的获取方式：研究花研究量，巨构花合金，两者都按每轮产出累计。
+const BUILT_MODES = ['research', 'build'];
+// 文明幕的食物不吃基线，按人头现算：每人每轮百分之一份口粮。
+const FOOD_RATE = 0.01;
+// 史前幕留一颗芽要几份口粮。
+const SPROUT_FOOD = 10;
 // 文明层里夹在某个范围里的量。
 const BOUNDED = { 人口: [0, Infinity], 疆域: [0, Infinity], 稳定: [0, 100], 开放: [0, 100], 军力: [0, Infinity] };
 const BOUNDED_DEFAULT = { 稳定: 50, 开放: 50 };
@@ -62,6 +68,15 @@ const str = (value, fallback = '') => {
     const bare = Array.isArray(value) ? value[0] : value;
     return typeof bare === 'string' ? bare : fallback;
 };
+
+// 大数写成中文的进位：人口过万进位到万、过亿进位到亿，省得顶栏挂着十五位数。
+export function countText(value) {
+    const size = Math.abs(num(value));
+    const cut = (unit, scale, digits) => `${(num(value) / scale).toFixed(digits).replace(/\.0+$/, '')}${unit}`;
+    if (size >= 1e8) return cut('亿', 1e8, size >= 1e9 ? 0 : 1);
+    if (size >= 1e4) return cut('万', 1e4, size >= 1e6 ? 0 : 1);
+    return String(Math.round(num(value)));
+}
 
 // 数组容器。写成 [值, 描述] 时第一位才是数组本身；裸数组原样返回。
 const list = value => {
@@ -234,6 +249,20 @@ export function bonusScope(index, input) {
 export function termLive(index, term, scope) {
     const info = index.terms.get(term);
     return info?.kind === '百分比' && (info.scope === scope || (info.scope === 'civil' && scope === 'stars'));
+}
+
+// 一项每轮产出身上叠了几成加成：词表的 base 写着这一条乘在谁身上，几条词条可以一起抬同一项产出
+// （文明与文化信仰、星海的能量与经济指数都是这样）。词表没写这条基线的，照旧表认。
+function baseBonus(index, bonus, name, scope) {
+    let seen = false;
+    let total = 0;
+    for (const term of index.terms.values()) {
+        const base = term.base?.[scope];
+        if (!(Array.isArray(base) ? base : [base]).includes(name)) continue;
+        seen = true;
+        total += num(bonus[term.name]);
+    }
+    return seen ? total : num(bonus[RESOURCE_TERMS[name] ?? name]);
 }
 
 // ---------- 目录 ----------
@@ -541,18 +570,19 @@ function busyLanes(index, st, era) {
     return new Set([...count].filter(([lane, total]) => total >= laneLimit(index, lane)).map(([lane]) => lane));
 }
 
-// 靠事件取得的东西（机遇、里程碑、专项获取）：前置都满足了，就等叙事申报。
+// 靠事件取得的东西（机遇、里程碑、专项获取）：前置都满足了，就等叙事申报。巨构要一块砖一块砖地建，不在此列。
 function obtainable(index, st, era, node, mastered) {
-    if (mastered.has(node.id) || !(node.conditions.length || node.mode === 'event' || node.mode === 'milestone')) return false;
+    if (mastered.has(node.id) || node.mode === 'build') return false;
+    if (!(node.conditions.length || node.mode === 'event' || node.mode === 'milestone')) return false;
     return inScope(index, st, era, node) && !unmet(node, mastered).length;
 }
 
 // 现在就能立项的节点：走研究的、没有另行声明条件的、没掌握也没在研的，泳道没占满，在科技范围里，前置与阶位门都过了。
-// 按花费从低到高排。
+// 巨构也是往里投料才建得起来的，与走研究的一路（只是吃的是合金）。按花费从低到高排。
 function researchable(index, st, era, mastered) {
     if (!era || era.kind === 'ascension') return [];
     const busy = busyLanes(index, st, era);
-    return index.nodes.filter(node => node.mode === 'research' && !node.conditions.length && !mastered.has(node.id)
+    return index.nodes.filter(node => BUILT_MODES.includes(node.mode) && !node.conditions.length && !mastered.has(node.id)
         && !(node.id in st.科研.在研) && !busy.has(node.field) && inScope(index, st, era, node)
         && !unmet(node, mastered).length && tierOpen(index, node, era, mastered) && formAllows(index, st, node))
         .sort((first, second) => first.cost - second.cost || first.position - second.position);
@@ -674,19 +704,20 @@ function start(index, st, ref, era, note) {
     const { id, name, node, grown } = target;
     if (id in st.科研.在研) return undefined;
     const mastered = masteredIds(st);
+    const verb = node?.mode === 'build' ? '动工' : '立项';
     if (grown) {
         if (grown.阶段 !== '待研') return note(`「${name}」已经长成，不必再立项。`, 'reject');
     } else {
         if (mastered.has(id)) return note(`「${name}」已经掌握，不必再立项。`, 'reject');
-        if (!inScope(index, st, era, node)) return note(`立项「${name}」未受理：不在${era.name}的科技范围里。`, 'reject');
-        if (node.mode !== 'research' || node.conditions.length) return note(`立项「${name}」未受理：这一件靠事件取得，不走研究。`, 'reject');
-        if (unmet(node, mastered).length) return note(`立项「${name}」未受理：前置还没满足。`, 'reject');
-        if (!tierOpen(index, node, era, mastered)) return note(`立项「${name}」未受理：上一阶掌握的还不够，过不了阶位门。`, 'reject');
-        if (!(node.cost > 0)) return note(`立项「${name}」未受理：这一件没有研究量。`, 'reject');
+        if (!inScope(index, st, era, node)) return note(`${verb}「${name}」未受理：不在${era.name}的科技范围里。`, 'reject');
+        if (!BUILT_MODES.includes(node.mode) || node.conditions.length) return note(`${verb}「${name}」未受理：这一件靠事件取得，不走研究。`, 'reject');
+        if (unmet(node, mastered).length) return note(`${verb}「${name}」未受理：前置还没满足。`, 'reject');
+        if (!tierOpen(index, node, era, mastered)) return note(`${verb}「${name}」未受理：上一阶掌握的还不够，过不了阶位门。`, 'reject');
+        if (!(node.cost > 0)) return note(`${verb}「${name}」未受理：这一件没有研究量。`, 'reject');
     }
     const lane = laneOf(index, st, id, era);
     if (busyLanes(index, st, era).has(lane)) {
-        return note(`立项「${name}」未受理：${index.catalog.lanes?.[lane]?.name ?? '这条泳道'}已经有一项在研。`, 'reject');
+        return note(`${verb}「${name}」未受理：${index.catalog.lanes?.[lane]?.name ?? '这条泳道'}已经有一项在研。`, 'reject');
     }
     st.科研.在研[id] = {
         名称: name,
@@ -695,7 +726,7 @@ function start(index, st, ref, era, note) {
         进度: 0,
         新立: true,
     };
-    return note(`立项「${name}」。`, 'start');
+    return note(`${verb}「${name}」。`, 'start');
 }
 
 function boost(index, st, ref, note) {
@@ -740,7 +771,7 @@ function complete(index, st, note) {
         }
         applyPoints(st, effects);
         st.科研.上轮.完成.push(project.名称);
-        note(`「${project.名称}」研究完成。`, 'done');
+        note(project.类别 === '巨构' ? `巨构「${project.名称}」建成。` : `「${project.名称}」研究完成。`, 'done');
     }
 }
 
@@ -748,7 +779,7 @@ function obtain(index, st, ref, era, note) {
     const node = index.byId.get(ref) ?? index.byName.get(ref);
     if (!node) return note(`完成「${ref}」未受理：没有这个节点。`, 'reject');
     if (masteredIds(st).has(node.id)) return undefined;
-    if (!(node.conditions.length || node.mode !== 'research')) return note(`完成「${node.name}」未受理：研究类的节点进度到了才算完成。`, 'reject');
+    if (!(node.conditions.length || (node.mode !== 'research' && node.mode !== 'build'))) return note(`完成「${node.name}」未受理：走研究与动工的东西，进度到了才算完成。`, 'reject');
     if (!inScope(index, st, era, node)) return note(`完成「${node.name}」未受理：不在${era.name}的范围里。`, 'reject');
     if (unmet(node, masteredIds(st)).length) return note(`完成「${node.name}」未受理：前置还没满足。`, 'reject');
     st.科研.$已掌握.push(node.id);
@@ -831,9 +862,16 @@ function acceptSprout(index, st, raw, era) {
     return '';
 }
 
-function keep(index, st, key, era, note) {
+// mouth 是这一轮还剩几份口粮：史前幕留芽要拿口粮换，别的幕里是 null，不记账。
+function keep(index, st, key, era, note, mouth) {
     const sprout = st.科研.新芽[key];
     if (!sprout) return note(`留芽「${key}」未受理：没有这颗芽。`, 'reject');
+    if (mouth) {
+        if (mouth.left < SPROUT_FOOD) {
+            return note(`留芽「${sprout.名称}」未受理：这一轮的口粮只剩 ${mouth.left} 点，留一颗要 ${SPROUT_FOOD} 点。`, 'reject');
+        }
+        mouth.left -= SPROUT_FOOD;
+    }
     delete st.科研.新芽[key];
     const id = key.replace(/^芽/, '枝');
     st.科研.$新枝[id] = {
@@ -847,10 +885,10 @@ function keep(index, st, key, era, note) {
     return note(`留下「${sprout.名称}」，排进研究。`, 'start');
 }
 
-function act(index, st, action, era, note) {
+function act(index, st, action, era, note, mouth) {
     const kind = str(action.操作);
     const key = str(action.芽);
-    if (kind === '留芽') return keep(index, st, key, era, note);
+    if (kind === '留芽') return keep(index, st, key, era, note, mouth);
     if (kind === '弃芽') {
         const sprout = st.科研.新芽[key];
         if (!sprout) return note(`弃芽「${key}」未受理：没有这颗芽。`, 'reject');
@@ -911,11 +949,16 @@ function derive(index, st, era) {
         st.文明.倾向 = score;
         st.文明.形态 = formOf(index, st, era, score);
     }
+    // 每轮的产出：时代基线 × （1 + 词表说乘在这项上的那些加成）。基线里认得出的名字都收——泳道用到的产出，
+    // 以及词表里有的那几样（能量、矿物、合金、凝聚力），后者没有泳道当货币，但奇观巨构的加成要打在它们身上。
+    const scope = scopeOf(era);
     const meters = new Set(Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter));
-    st.文明.资源 = Object.fromEntries(Object.entries(era?.baseline ?? {}).filter(([name]) => meters.has(name)).map(([name, base]) => {
-        const term = RESOURCE_TERMS[name] ?? name;
-        return [name, Math.round(num(base) * (1 + (bonus[term] ?? 0) / 100))];
-    }));
+    const flows = Object.entries(era?.baseline ?? {}).filter(([name]) => meters.has(name) || index.terms.has(name));
+    // 文明幕的食物按人头现算，不吃基线；史前幕另有口粮一档，写在基线里。
+    if (era && scope !== 'stars' && !SEED_ACTS.includes(era.act) && !flows.some(([name]) => name === '食物')) {
+        flows.push(['食物', Math.round(num(st.文明.人口) * FOOD_RATE)]);
+    }
+    st.文明.资源 = Object.fromEntries(flows.map(([name, base]) => [name, Math.round(num(base) * (1 + baseBonus(index, bonus, name, scope) / 100))]));
     if (era) {
         st.文明.幕 = index.acts.get(era.act)?.name ?? era.act;
         st.文明.时代 = era.name;
@@ -1000,9 +1043,11 @@ export function settle(index, input, pass = {}) {
         else st.科研.$操作.push({ 操作: item.kind, 芽: item.ref });
     }
     const fresh = new Set();
+    // 史前幕：这一轮的口粮就是留芽的本钱，一轮的余粮吃完了就不再收。生命萌芽幕还没有口粮这一档，不记账。
+    const mouth = SEED_ACTS.includes(era.act) && num(st.文明.资源?.食物) > 0 ? { left: num(st.文明.资源.食物) } : null;
     for (const action of st.科研.$操作) {
         const before = Object.keys(st.科研.$新枝).length;
-        act(index, st, action, era, note);
+        act(index, st, action, era, note, mouth);
         if (Object.keys(st.科研.$新枝).length > before) fresh.add(`枝${str(action.芽).slice(1)}`);
     }
     st.科研.$操作 = [];
@@ -1155,20 +1200,21 @@ const SLOT_NAMES = { ear: '耳', eye: '眼', horn: '角', tail: '尾', wing: '�
 const VISIBLE_LINES = ['ear', 'tail', 'horn', 'wing', 'eye', 'skin', 'web', 'claw', 'leg', 'voice', 'metab', 'mind'];
 // 开局基线里不算掌握的几种身份：机遇靠事件取得，回归项目是歧路里的研究，废土的种子要在废土里研究。
 const UNREACHED = new Set(['opportunity', 'return', 'wasteland_seed']);
-// 各时代开局的人口、疆域与军力。歧路同它分岔自的时代，飞升同星际；生命萌芽两幕还没有这几样。
+// 各时代开局的人口、疆域与军力。人口以人计（写的时候过万写万、过亿写亿），疆域以处计（星海的一处是一个星系），
+// 军力是满百的刻度。歧路同它分岔自的时代，飞升同星际；生命萌芽两幕还没有这几样。
 const OPENING_SCALE = {
-    tribal: { 人口: 80, 疆域: 1, 军力: 8 },
-    settled: { 人口: 120, 疆域: 1, 军力: 10 },
-    classical: { 人口: 400, 疆域: 6, 军力: 20 },
-    medieval: { 人口: 800, 疆域: 12, 军力: 30 },
-    renaissance: { 人口: 1500, 疆域: 20, 军力: 35 },
-    industrial: { 人口: 4000, 疆域: 30, 军力: 45 },
-    modern: { 人口: 9000, 疆域: 40, 军力: 55 },
-    atomic: { 人口: 15000, 疆域: 50, 军力: 65 },
-    information: { 人口: 25000, 疆域: 60, 军力: 70 },
-    future: { 人口: 40000, 疆域: 70, 军力: 75 },
-    launch: { 人口: 100000, 疆域: 1, 军力: 80 },
-    interstellar: { 人口: 100000, 疆域: 3, 军力: 80 },
+    tribal: { 人口: 300, 疆域: 1, 军力: 8 },
+    settled: { 人口: 4_000, 疆域: 1, 军力: 10 },
+    classical: { 人口: 150_000, 疆域: 6, 军力: 20 },
+    medieval: { 人口: 600_000, 疆域: 12, 军力: 30 },
+    renaissance: { 人口: 3_000_000, 疆域: 20, 军力: 35 },
+    industrial: { 人口: 30_000_000, 疆域: 30, 军力: 45 },
+    modern: { 人口: 400_000_000, 疆域: 40, 军力: 55 },
+    atomic: { 人口: 1_200_000_000, 疆域: 50, 军力: 65 },
+    information: { 人口: 3_000_000_000, 疆域: 60, 军力: 70 },
+    future: { 人口: 8_000_000_000, 疆域: 70, 军力: 75 },
+    launch: { 人口: 20_000_000_000, 疆域: 1, 军力: 80 },
+    interstellar: { 人口: 100_000_000_000, 疆域: 3, 军力: 80 },
 };
 // 废土开局：人口、疆域与军力是崩溃前的几折，稳定与开放见底。
 const WASTELAND_SCALE = { 人口: 0.2, 疆域: 0.3, 军力: 0.5, 稳定: 30, 开放: 30 };

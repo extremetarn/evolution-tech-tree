@@ -63,7 +63,9 @@ export function researchText(tree, index, details) {
         // 释义：树上的节点看全树里的档案，这一局装的分支里的节点看分支里写的，长出来的新枝看它自己的说明。
         const summary = details?.get(id)?.summary ?? (node?.workshop ? node.summary : research.$新枝[id]?.说明) ?? '';
         const boost = node?.boost ? `｜提升条件：${node.boost}` : '';
-        lines.push(`- ${project.名称}〔${id}〕（${project.类别}）｜${Math.round(project.进度)} / ${project.花费}${boost}${summary ? `｜${summary}` : ''}`);
+        // 巨构吃的是合金，与走研究的那几样同一把尺，单位另写一个。
+        const unit = project.类别 === '巨构' ? ' 合金' : '';
+        lines.push(`- ${project.名称}〔${id}〕（${project.类别}）｜${Math.round(project.进度)} / ${project.花费}${unit}${boost}${summary ? `｜${summary}` : ''}`);
     }
     const ready = research.可立项.slice(0, LIMIT);
     lines.push(research.可立项.length ? '可立项：' : '可立项：无');

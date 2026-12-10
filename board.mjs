@@ -95,12 +95,12 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         const civ = tree.文明;
         elements.facts.replaceChildren(
             chip('幕', act), chip('时代', era.name), chip('纪年', civ.纪年 || '—'), chip('社会形态', civ.社会形态 || '—'),
-            chip('人口', String(civ.人口)), chip('疆域', String(civ.疆域)), chip('稳定', String(civ.稳定)),
+            chip('人口', Engine.countText(civ.人口)), chip('疆域', String(civ.疆域)), chip('稳定', String(civ.稳定)),
             chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('轮次', String(tree.科研.$轮)),
         );
         const meters = element('span', '', 'jh-meters');
         meters.append(element('i', '每轮产出', 'jh-chip-label'));
-        for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, String(value)));
+        for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, `${value}/轮`));
         // 修正有两样：按点加的（军力、稳定、谍报……）与按百分比加的。带不带百分号，写法与常驻条目里是同一份。
         if (Object.keys(civ.修正).length) meters.append(element('i', '修正', 'jh-chip-label'));
         for (const [name, value] of Object.entries(civ.修正)) meters.append(chip(name, changeText(index, name, value), 'jh-chip-mod'));
