@@ -632,6 +632,7 @@ function leading(st) {
     return top;
 }
 
+// 一个时代的各条出路与此刻的进度。「previous」是废土里的复兴：去处照规则算，是坠落起点的前一个主流时代。
 function exits(index, st, era, mastered) {
     if (!era) return [];
     const fielded = era.count_fields ?? era.scope ?? [];
@@ -640,6 +641,7 @@ function exits(index, st, era, mastered) {
     const done = own.filter(node => mastered.has(node.id)).length;
     const kept = Object.values(st.科研.$新枝).filter(grown => grown.时代 === era.id).length;
     const top = leading(st);
+    const back = exit => (exit.to === 'previous' ? beforeEra(index, crashEra(index, era) ?? era)?.id ?? exit.to : exit.to);
     return (era.exits ?? []).map(exit => {
         const when = exit.when ?? {};
         let lit = false;
@@ -656,7 +658,8 @@ function exits(index, st, era, mastered) {
         }
         // 复兴与归零由坠落与复兴的规则判定，不在这里亮。停住的时代与废土的门槛都冻着：亮不起来。
         if (st.文明.状态 !== '前进') lit = false;
-        return { to: exit.to, kind: exit.kind, name: index.eras.get(exit.to)?.name ?? exit.to, lit, done, total: own.length };
+        const to = back(exit);
+        return { to, kind: exit.kind, name: index.eras.get(to)?.name ?? to, lit, done, total: own.length };
     });
 }
 

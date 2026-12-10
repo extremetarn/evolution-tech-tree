@@ -19,6 +19,7 @@ import * as Engine from './engine.mjs';
 import { typeOf } from './branch.mjs';
 import { STATUS_NAMES, eraBoard } from './era.mjs';
 import { createEraGraph } from './era-graph.mjs';
+import { createEraTree } from './era-tree.mjs';
 import { cardBuild, indexFor } from './catalog.mjs';
 import { parentsFor } from './editor-model.mjs';
 import { appendDirective } from './mvu-link.mjs';
@@ -36,6 +37,7 @@ const PROJECT_NOTE = '（立项说明：这一件的立项条件已经满足，�
 export function createEraBoard({ link, getContext, element, button, loadData, power, toast, workshop, designer, ship = null }) {
     let dialog;
     let graph;
+    let treeView;
     let index;
     let details;
     let data;
@@ -338,17 +340,21 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         renderBoardbar();
         // 图面藏着的时候不画：空容器里摆不下，回到时代盘时重读一遍再画。
         if (active === 'board') graph.draw(model, selected);
+        if (active === 'tree') treeView.draw(elements.eraTree, elements.eraSide, index, model.tree);
         renderInspector();
         renderTray();
         renderLog();
         if (focused) elements.inspector.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
 
-    // 时代盘与种子只在「时代盘」那一块里摆出来；创意工坊与设计器自己管自己的。
+    // 时代盘与种子只在「时代盘」那一块里摆出来；时代树、创意工坊与设计器自己管自己的。
+    // 故事还没落笔时没有时代树可看，那一块也摆种子。
     function layout() {
         const board = active === 'board';
-        elements.shell.hidden = !board || !seeded;
-        elements.seed.hidden = !board || seeded;
+        const tree = active === 'tree';
+        elements.shell.hidden = !(board && seeded);
+        elements.tree.hidden = !(tree && seeded);
+        elements.seed.hidden = !((board || tree) && !seeded);
         elements.views.board.setAttribute('aria-controls', seeded ? 'jh-shell' : 'jh-seed');
     }
 
@@ -440,6 +446,13 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             await shop.open();
             return;
         }
+        if (view === 'tree') {
+            shop?.close();
+            designers?.close();
+            layout();
+            refresh();
+            return;
+        }
         shop?.close();
         layout();
         designers ??= createDesigners({ dialog, element, button, loadData, designer, workshop, ship, onChanged: () => refresh() });
@@ -512,6 +525,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 <h1 id="jh-title">进化科研台</h1>
                 <div class="jh-views" role="tablist" aria-label="面板上的几块">
                     <button type="button" class="jh-view" id="jh-view-board" role="tab" aria-selected="true" aria-controls="jh-shell" data-view="board">时代盘</button>
+                    <button type="button" class="jh-view" id="jh-view-tree" role="tab" aria-selected="false" aria-controls="jh-tree" data-view="tree" tabindex="-1">时代树</button>
                     <button type="button" class="jh-view" id="jh-view-shop" role="tab" aria-selected="false" aria-controls="jh-shop" data-view="shop" tabindex="-1">创意工坊</button>
                     <button type="button" class="jh-view" id="jh-view-design" role="tab" aria-selected="false" aria-controls="jh-design" data-view="design" tabindex="-1">设计器</button>
                 </div>
@@ -579,6 +593,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                     </div>
                 </div>
             </section>
+            <section class="jh-tree" id="jh-tree" role="tabpanel" aria-labelledby="jh-view-tree" hidden>
+                <div class="jh-era-tree"></div>
+                <aside class="jh-era-side" data-open="false"></aside>
+            </section>
             <div class="jh-shell" id="jh-shell" role="tabpanel" aria-labelledby="jh-view-board" hidden>
                 <div class="jh-facts"></div>
                 <div class="jh-status">
@@ -637,9 +655,11 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             boardName: find('.jh-board-name'), inspector: find('.jh-inspector'), inspectorTitle: find('.jh-inspector-title'),
             detail: find('.jh-detail'), actions: find('.jh-actions'), sprouts: find('.jh-sprouts'), grown: find('.jh-grown'),
             log: find('.jh-log'), logOpen: find('.jh-logbox'),
-            views: { board: find('#jh-view-board'), shop: find('#jh-view-shop'), design: find('#jh-view-design') },
+            tree: find('#jh-tree'), eraTree: find('.jh-era-tree'), eraSide: find('.jh-era-side'),
+            views: { board: find('#jh-view-board'), tree: find('#jh-view-tree'), shop: find('#jh-view-shop'), design: find('#jh-view-design') },
         };
         graph = createEraGraph(find('.jh-graph'), select);
+        treeView = createEraTree({ element });
         for (const item of Object.values(elements.views)) {
             item.addEventListener('click', () => void setView(item.dataset.view));
             item.addEventListener('keydown', event => {

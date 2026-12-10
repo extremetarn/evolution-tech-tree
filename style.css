@@ -1715,7 +1715,8 @@
 .jh-dialog .jh-header { grid-row: 1; }
 .jh-dialog .jh-alert { grid-row: 2; }
 .jh-dialog .jh-shell,
-.jh-dialog .jh-seed {
+.jh-dialog .jh-seed,
+.jh-dialog .jh-tree {
     grid-row: 3;
     min-height: 0;
 }
@@ -4205,4 +4206,159 @@
     .jh-close {
         grid-area: close;
     }
+}
+
+/* ---------- 时代树 ---------- */
+
+.jh-dialog .jh-tree {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+    gap: 0;
+    overflow: hidden;
+}
+
+.jh-era-tree {
+    overflow: auto;
+    padding: 14px 18px 18px;
+}
+
+.jh-era-act + .jh-era-act {
+    margin-top: 14px;
+}
+
+.jh-era-act-name {
+    margin: 0 0 8px;
+    color: var(--stt-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: .06em;
+}
+
+.jh-era-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.jh-dialog button.jh-era {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    width: auto;
+    padding: 5px 11px;
+    border: 1px solid var(--stt-line);
+    border-radius: 9px;
+    background: var(--stt-panel);
+    color: var(--stt-muted);
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.35;
+    cursor: pointer;
+    text-align: left;
+}
+
+.jh-dialog button.jh-era b {
+    color: var(--stt-text);
+    font-weight: 600;
+}
+
+.jh-dialog button.jh-era .jh-era-mark {
+    font-size: 11px;
+    opacity: .8;
+}
+
+/* 走过的：亮一点；现在所在的：描边加厚；坠落与复兴的去处：另色。 */
+.jh-dialog button.jh-era.is-walked {
+    border-color: color-mix(in srgb, var(--stt-green) 45%, var(--stt-line));
+}
+
+.jh-dialog button.jh-era.is-now {
+    border-color: var(--stt-accent);
+    box-shadow: inset 0 0 0 1px var(--stt-accent);
+    background: color-mix(in srgb, var(--stt-accent) 12%, var(--stt-panel));
+}
+
+.jh-dialog button.jh-era.is-now .jh-era-mark {
+    color: var(--stt-accent);
+    opacity: 1;
+}
+
+.jh-dialog button.jh-era.is-open {
+    border-color: color-mix(in srgb, var(--stt-green) 70%, var(--stt-line));
+    background: color-mix(in srgb, var(--stt-green) 10%, var(--stt-panel));
+}
+
+.jh-dialog button.jh-era.is-open .jh-era-mark {
+    color: var(--stt-green);
+    opacity: 1;
+}
+
+.jh-dialog button.jh-era.is-doom {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--stt-red) 55%, var(--stt-line));
+}
+
+.jh-dialog button.jh-era.is-doom .jh-era-mark {
+    color: var(--stt-red);
+    opacity: 1;
+}
+
+.jh-dialog button.jh-era.is-revive {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--stt-green) 60%, var(--stt-line));
+}
+
+.jh-dialog button.jh-era.is-revive .jh-era-mark {
+    color: var(--stt-green);
+    opacity: 1;
+}
+
+/* 归零的去处：从废土退到中世纪，比复兴低一档，用灰的虚线。 */
+.jh-dialog button.jh-era.is-zeroing {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--stt-muted) 60%, var(--stt-line));
+}
+
+.jh-dialog button.jh-era.is-zeroing .jh-era-mark {
+    opacity: 1;
+}
+
+.jh-dialog button.jh-era[aria-pressed="true"] {
+    border-color: var(--stt-text);
+}
+
+.jh-era-side {
+    overflow: auto;
+    padding: 14px 16px;
+    border-left: 1px solid var(--stt-line);
+    background: var(--stt-panel-left);
+}
+
+.jh-era-side[data-open="false"] {
+    display: none;
+}
+
+.jh-era-side .jh-era-title {
+    margin: 0 0 10px;
+    font-size: 15px;
+}
+
+.jh-era-line {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 7px;
+    font-size: 12.5px;
+    line-height: 1.55;
+}
+
+.jh-era-line i {
+    flex: none;
+    min-width: 4.5em;
+    color: var(--stt-muted);
+    font-style: normal;
+}
+
+.jh-era-line span {
+    color: var(--stt-text);
 }

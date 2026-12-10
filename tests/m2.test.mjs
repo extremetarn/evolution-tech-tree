@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { indexCatalog, settle } from '../engine.mjs';
+import { indexCatalog, settle, exitProgress } from '../engine.mjs';
+import { eraTreeModel } from '../era-tree.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8'));
 const index = indexCatalog(catalog);
@@ -239,4 +240,47 @@ test('造物：建成的东西跟着树上的巨构一起记进文明造了什�
     assert.deepEqual(st.文明.造物['超级巨构工程资质'], {
         类别: 'megastructure', 解锁节点: 'gigastructural_constructs', 状态: '建成', 进度: 10000, 花费: 10000, 建成纪年: '',
     });
+});
+
+// ---------- 时代树 ----------
+
+test('时代树：废土里的复兴与归零各写着真去处，不是「previous」', () => {
+    const st = world({ mastered: MASTERED, stable: 15 });
+    st.科研.申报.末日 = '瘟疫';
+    const crashed = run(st);
+    const exits = exitProgress(index, crashed).map(exit => [exit.kind, exit.to, exit.name]);
+    assert.deepEqual(exits, [['revival', 'tribal', '部落'], ['zeroing', 'medieval', '中世纪']]);
+});
+
+test('时代树：现在的、走过的、坠落的方向、复兴的去处各是各的', () => {
+    const st = world({ mastered: MASTERED, stable: 15 });
+    st.科研.申报.末日 = '瘟疫';
+    const crashed = run(st);
+    const model = eraTreeModel(index, crashed);
+    assert.deepEqual(model.acts.map(act => act.id), ['germination', 'prehistory', 'civilization', 'stars', 'ascension', 'wasteland']);
+    const row = id => model.byId.get(id);
+    assert.equal(row('lost_settlements').now, true);
+    assert.equal(row('lost_settlements').revive, false, '自己不是复兴的去处');
+    assert.equal(row('tribal').revive, true, '坠落起点的前一个主流时代标作复兴的去处');
+    assert.equal(row('settled').walked, true, '落过笔的时代是走过的');
+    assert.equal(row('classical').now, false);
+    // 还在原时代时：坠向的那一个废土另色标出。
+    const before = eraTreeModel(index, world({ mastered: MASTERED, stable: 15 }));
+    assert.equal(before.byId.get('lost_settlements').doom, true);
+    assert.equal(before.byId.get('settled').now, true);
+});
+
+test('时代树：出路亮着的那个时代写着「可去」，停住时一个也不亮', () => {
+    const era = index.eras.get('settled');
+    const own = index.nodes.filter(node => node.era === 'settled' && (era.count_fields ?? era.scope ?? []).includes(node.field) && !node.workshop);
+    const ready = run(world({ mastered: own.map(node => node.id) }));
+    assert.equal(ready.文明.状态, '前进');
+    const model = eraTreeModel(index, ready);
+    assert.equal(model.byId.get('classical').open, true);
+    assert.equal(model.byId.get('settled').open, false, '自己不算可去');
+
+    // 停住的时代：出路冻着，一个也不亮。
+    const frozen = structuredClone(ready);
+    frozen.文明.状态 = '停滞';
+    assert.equal(eraTreeModel(index, frozen).byId.get('classical').open, false);
 });
