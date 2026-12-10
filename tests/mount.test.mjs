@@ -428,4 +428,117 @@ test('入口', async t => {
         // 兜底只写快照：模块原样是三支。
         assert.deepEqual(Object.keys(app.context.chatMetadata.jinhuaWorkshop), [ONE, TWO, THREE]);
     });
+
+    await t.test('设计的模块：编入的几件记在会话的元数据里；奇观与巨构各立一条条目，常驻多一项；最新一楼缺的补着并进去', async () => {
+        const engine = await import('../engine.mjs');
+        const card = name => JSON.parse(readFileSync(new URL('../../02-开场白与向导/' + name, import.meta.url), 'utf8'));
+        const catalog = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8'));
+        const index = engine.indexCatalog(catalog);
+        const [ONE, TWO, THREE] = ['a1b2c3d4e5f6', '0f0f0f0f0f0f', 'beefbeefbeef'];
+        const designs = {
+            [ONE]: { 类: 'wonder', 名: '金字塔', 效: { 文化: 10, 生产力: 5 }, 文: '四面的斜面朝着正方位。' },
+            [TWO]: { 类: 'building', 名: '干栏飞檐', 文: '水边人家的一套做法。' },
+        };
+        const look = { 耳: '狐耳' };
+        const started = engine.settle(index, card('初始变量.json'), { directives: engine.openDirective(card('开局样例.json')) }).state;
+        // MVU 的假货：parseMessage 照插件写来的补丁设 文明.$设计、样貌的那几格与 科研.$工坊（卡内脚本受理时就是这样）；take 为假是没受理。
+        const wrote = [];
+        const fake = { take: true };
+        let data = { stat_data: engine.settle(index, card('初始变量.json'), {}).state };
+        globalThis.Mvu = {
+            getMvuData: () => structuredClone(data),
+            parseMessage: async (text, old) => {
+                const patch = JSON.parse(/<JSONPatch>\s*([\s\S]*?)\s*<\/JSONPatch>/.exec(text)[1]);
+                wrote.push(patch);
+                const next = structuredClone(old);
+                if (fake.take) {
+                    for (const op of patch) {
+                        if (op.path === '/文明/$设计') next.stat_data.文明.$设计 = structuredClone(op.value);
+                        else if (op.path === '/科研/$工坊') next.stat_data.科研.$工坊 = structuredClone(op.value);
+                        else if (op.path.startsWith('/种族/样貌/')) next.stat_data.种族.样貌[decodeURIComponent(op.path.slice('/种族/样貌/'.length))] = op.value;
+                    }
+                }
+                return next;
+            },
+            replaceMvuData: async next => { data = next; },
+        };
+        const settled = async () => {
+            await app.fire('mag_variable_update_ended');
+            await new Promise(resolve => setTimeout(resolve, 480));
+        };
+        const scan = chatLore => ({ chatLore, characterLore: [], globalLore: [], personaLore: [] });
+        const flags = entries => Object.values(entries).map(entry => entry.jinhuaWorkshop ?? entry.jinhuaDesign ?? entry.jinhuaResident ?? entry.comment);
+        const mine = () => wrote.filter(patch => patch.some(op => op.path === '/文明/$设计' || op.path.startsWith('/种族/样貌/')));
+        // 分支的模块与快照对得上：兜底不写分支，下面数的只有设计的那几笔。
+        const branches = structuredClone(app.context.chatMetadata.jinhuaWorkshop);
+
+        // 还没开局：模块里编入了两件设计与样貌，可空白种子上的一笔留不住。什么都不写——落笔那一回由卡内脚本并进来。
+        app.context.chatMetadata.jinhuaDesigns = { designs, look };
+        await settled();
+        assert.deepEqual([mine().length, data.stat_data.文明.$设计], [0, {}]);
+
+        // 开局之后扫描世界书：卡内脚本已经把设计与样貌并进了这一局。这一局装着的三支分支也各有档案；常驻多一项「奇观与巨构」，
+        // 奇观另立一条条目，按知识书里的次序这一回就带上。
+        data = { stat_data: structuredClone(started) };
+        Object.assign(data.stat_data.文明, { $设计: structuredClone(designs) });
+        data.stat_data.种族.样貌.耳 = look.耳;
+        data.stat_data.科研.$工坊 = branches;
+        const sources = scan([]);
+        const carried = ['当前科研', '种族与文化', '奇观与巨构', ...[ONE, TWO, THREE].map(id => `档案·ws-${id}-kiln`), `设计·${ONE}`];
+        await app.fire('worldInfoEntriesLoaded', sources);
+        assert.deepEqual(flags(sources.chatLore), carried);
+        const entries = Object.values(app.books.get(app.name).entries);
+        assert.deepEqual(flags(entries), [...carried, '玩家自己写的']);
+        const [monuments, identity, pyramid] = ['奇观与巨构', '种族与文化', `设计·${ONE}`].map(flag => entries.find(entry => entry.jinhuaResident === flag || entry.jinhuaDesign === flag));
+        assert.equal(monuments.content, '【奇观与巨构】（这一局立起来的，随每一轮更新）\n- 金字塔（奇观）：文化 +10%、生产力 +5%');
+        // 样貌照模块里的那几格；建筑列在「种族与文化」里。
+        assert.match(identity.content, /\n样貌：[^\n]*耳＝狐耳/);
+        assert.match(identity.content, /\n建筑：\n- 干栏飞檐：水边人家的一套做法。$/);
+        assert.deepEqual([pyramid.comment, pyramid.key, pyramid.order, pyramid.scanDepth, pyramid.content],
+            ['奇观 · 金字塔', ['金字塔'], 5, 2, '<detail>\n【奇观｜金字塔】\n加成：文化+10%、生产力+5%。\n四面的斜面朝着正方位。\n</detail>']);
+        // 再扫一回：带着上一回的条目，书不动。
+        const before = app.saves.edits;
+        const again = scan([...sources.chatLore]);
+        await app.fire('worldInfoEntriesLoaded', again);
+        assert.equal(again.chatLore.length, carried.length);
+        assert.equal(app.saves.edits, before);
+
+        // 删掉最新一楼：新的最新一楼是早先算下的快照，一件设计都没有，样貌也是早先的样子。重读快照之前补着并进去——设计与样貌一起写回。
+        data = { stat_data: structuredClone(started) };
+        data.stat_data.科研.$工坊 = branches;
+        await settled();
+        assert.deepEqual(mine(), [[
+            { op: 'add', path: '/文明/$设计', value: designs },
+            { op: 'add', path: '/种族/样貌/' + encodeURIComponent('耳'), value: '狐耳' },
+        ]]);
+        assert.deepEqual([data.stat_data.文明.$设计, data.stat_data.种族.样貌.耳], [designs, '狐耳']);
+        // 再来几回：不重复写。
+        await settled();
+        assert.equal(mine().length, 1);
+
+        // 卡内脚本没受理：补不进去。同一份不再反复试；插件关着的时候不补，拨回来也不补这一份。
+        fake.take = false;
+        data.stat_data.文明.$设计 = {};
+        await settled();
+        await settled();
+        assert.equal(mine().length, 2);
+        app.check.checked = false;
+        await app.check.fire('change');
+        await tick();
+        await settled();
+        assert.equal(mine().length, 2);
+        app.check.checked = true;
+        await app.check.fire('change');
+        await tick();
+        await settled();
+        assert.equal(mine().length, 2);
+
+        // 模块里又编入了一件（在设计器里编的）：兜底写的是并进主干之后的那一份，原来的一件不少。
+        fake.take = true;
+        const all = { ...designs, [THREE]: { 类: 'festival', 名: '长冬节', 文: '时日：冬至前后。' } };
+        app.context.chatMetadata.jinhuaDesigns.designs[THREE] = structuredClone(all[THREE]);
+        await settled();
+        assert.deepEqual([mine().length, mine().at(-1)[0].value, data.stat_data.文明.$设计], [3, all, all]);
+        assert.deepEqual(Object.keys(app.context.chatMetadata.jinhuaDesigns.designs), [ONE, TWO, THREE]);
+    });
 });

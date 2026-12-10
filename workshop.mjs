@@ -186,6 +186,8 @@ export function linkLocal(list, id, remote) {
 
 // 与工坊站点往来。每一回都限时；应答读不懂、站点报错、连不上，都翻成一句话抛出来。
 // key 是作者密钥，admin 是管理密钥：管理密钥只在这一回请求的头里带着，不进设置、不进日志。
+// 三样东西在工坊上的路径：分支是不规则的那个复数，组件与设计是加一个 s。
+const SHELVES = { branch: 'branches', component: 'components', design: 'designs' };
 export function createWorkshopApi({ server, fetch: request = globalThis.fetch, timeout = TIMEOUT }) {
     const base = cleanServer(server);
     // 请求头里放得下的只有拉丁字母与常见符号：密钥里带了中文的，浏览器发不出去。这里直接说清楚，不报成连不上。
@@ -232,10 +234,20 @@ export function createWorkshopApi({ server, fetch: request = globalThis.fetch, t
         // 上传一支分支。id 写着的时候是给那一支传新版本：要带着它原作者的密钥。
         upload: (pkg, key, id = '') => call('/api/branches', { method: 'POST', body: { pkg, ...(id ? { id } : {}) }, key }),
         report: (id, text) => call('/api/branches/' + encodeURIComponent(id) + '/report', { method: 'POST', body: { text } }),
+        // 组件与设计：路由与分支全同，各是一套（kind 是 component 或 design）。列表可按设计器筛；
+        // 详情带 count=0 是不算下载的读法；上传时可以一并带上封面，id 写着时是给那一件传新版本。
+        listWorks: (kind, { q = '', designer = '', category = '', sort = 'new', page: at = 1 } = {}) => call(`/api/${kind}s?` + query({ q, designer, category, sort, page: at })),
+        work: (kind, id, { count = true } = {}) => call(`/api/${kind}s/${encodeURIComponent(id)}${count ? '' : '?count=0'}`),
+        uploadWork: (kind, pkg, key, { id = '', cover } = {}) => call(`/api/${kind}s`, { method: 'POST', body: { pkg, ...(id ? { id } : {}), ...(cover ? { cover } : {}) }, key }),
+        // 封面：给已经传上去的那一件换一张、去掉。kind 是 branch、component 或 design；body 是 { cover, thumb } 两张 data URL。
+        setCover: (kind, id, cover, key) => call(`/api/${SHELVES[kind]}/${encodeURIComponent(id)}/cover`, { method: 'POST', body: cover, key }),
+        dropCover: (kind, id, key) => call(`/api/${SHELVES[kind]}/${encodeURIComponent(id)}/cover`, { method: 'DELETE', key }),
         // 管理：总览、读一支分支的内容（隐藏着的也读得到，不算下载）、隐藏或放开、删除、处理完一条举报。
         adminOverview: admin => call('/api/admin', { admin }),
         adminBranch: (admin, id) => call('/api/admin/branches/' + encodeURIComponent(id), { admin }),
         adminAct: (admin, body) => call('/api/admin', { method: 'POST', body, admin }),
+        // 管理页读一样东西的内容：kind 是 branch、component 或 design（隐藏着的也读得到，不算下载）。
+        adminItem: (admin, kind, id) => call(`/api/admin/items/${kind}/${encodeURIComponent(id)}`, { admin }),
     };
 }
 

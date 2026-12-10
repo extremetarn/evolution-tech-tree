@@ -37,7 +37,8 @@
     --stt-red: #ff919a;
     box-sizing: border-box;
     inset: 0;
-    width: min(1440px, 97vw);
+    /* 两边各留出 24 像素：面板里的东西离视窗的边不比这更近。 */
+    width: min(1440px, calc(100vw - 48px));
     max-width: none;
     height: min(94dvh, 1020px);
     max-height: none;
@@ -1873,10 +1874,25 @@
     line-height: 1.6;
 }
 
-.jh-dialog .jh-seed-shop {
-    min-height: 36px;
+/* 种子下面的两处入口：去创意工坊、去设计器，并排一行；屏窄得放不下时各占一行。 */
+.jh-seed-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
     margin-top: 4px;
+}
+
+.jh-dialog .jh-seed-shop,
+.jh-dialog .jh-seed-design {
+    min-height: 36px;
     padding-inline: 18px;
+}
+
+.jh-dialog .jh-seed-design {
+    border-color: #43698d;
+    background: var(--stt-panel);
+    color: var(--stt-accent);
 }
 
 .jh-seed-seam,
@@ -2279,6 +2295,11 @@
     border-left-width: 1px;
 }
 
+/* 收着的节点档案看不见，也不在按 Tab 的路上：它整块在面板的右边外头。 */
+.jh-inspector[data-open="false"] {
+    visibility: hidden;
+}
+
 .jh-inspector-top {
     display: flex;
     flex: none;
@@ -2315,6 +2336,7 @@
 
 .jh-dialog .jh-hide-detail {
     display: block;
+    flex: none;
 }
 
 .jh-detail {
@@ -2707,8 +2729,8 @@
 }
 
 /* 输入框：搜索框与下拉框有酒馆那一套，其余的自己写一份对得上的。 */
-.stt-dialog .jh-shop input:not([type="checkbox"]):not([type="file"]),
-.stt-dialog .jh-shop textarea {
+.stt-dialog :is(.jh-shop, .jh-design) input:not([type="checkbox"]):not([type="file"]),
+.stt-dialog :is(.jh-shop, .jh-design) textarea {
     min-width: 0;
     min-height: 35px;
     margin: 0;
@@ -2720,12 +2742,12 @@
     font: inherit;
 }
 
-.stt-dialog .jh-shop textarea {
+.stt-dialog :is(.jh-shop, .jh-design) textarea {
     min-height: 84px;
     resize: vertical;
 }
 
-.stt-dialog .jh-shop textarea:focus-visible {
+.stt-dialog :is(.jh-shop, .jh-design) textarea:focus-visible {
     outline: 2px solid var(--stt-accent);
     outline-offset: 2px;
 }
@@ -2741,9 +2763,15 @@
     flex: 1 1 240px;
 }
 
-.stt-dialog .jh-shop select {
+.stt-dialog :is(.jh-shop, .jh-design) select {
     min-height: 35px;
     background: #0c1828;
+}
+
+/* 占位的话：比填进去的字淡一截，又看得清。 */
+.stt-dialog :is(.jh-shop, .jh-design) :is(input, textarea)::placeholder {
+    color: #8fa6b8;
+    opacity: 1;
 }
 
 .jh-shop-count {
@@ -2774,6 +2802,15 @@
     border-radius: 8px;
     background: var(--stt-panel);
     overflow-wrap: anywhere;
+}
+/* 工坊列表里组件与设计的缩略图：有封面才画，没有的话这一行自己挪上来。 */
+.jh-shop-thumb {
+    width: 100%;
+    max-height: 132px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--stt-line);
+    margin-bottom: 4px;
 }
 
 .jh-shop-card-head,
@@ -3309,6 +3346,725 @@
     }
 }
 
+/* ---------- 进化科研台 · 设计器 ---------- */
+
+.jh-dialog .jh-design {
+    grid-row: 3;
+    display: grid;
+    /* 顶栏、这一局的处境、办成与办砸的话、正文。各行认格不认顺序。 */
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    min-height: 0;
+}
+
+.jh-dialog .jh-design-body {
+    grid-row: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+}
+
+/* 右边那一栏开着时占固定的一份；关着的时候正文铺满。 */
+.jh-dialog .jh-design-body:has(.jh-design-side:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(270px, 26%, 380px);
+}
+
+.jh-design-main {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+}
+
+.jh-design-side {
+    min-height: 0;
+    padding-bottom: 14px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+
+.jh-design.is-busy .jh-design-main,
+.jh-design.is-busy .jh-design-side {
+    opacity: 0.7;
+}
+
+/* 一件设计器的页面：底板与写法在上面一排，底下是出件的一行。各件的重点不一样，两栏的宽窄跟着变。 */
+.jh-dpage {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.jh-dpage-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 400px);
+    min-width: 0;
+    min-height: 0;
+}
+
+.jh-dpage[data-emphasis="style"] .jh-dpage-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+
+.jh-dpage[data-emphasis="text"] .jh-dpage-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+
+.jh-dpage[data-emphasis="whole"] .jh-dpage-body { grid-template-columns: clamp(280px, 44%, 500px) minmax(0, 1fr); }
+
+/* 底板：深底淡网格，线稿图在正中，四边淡出去。点位、引线、点位旁边的那一层依次叠在上面。 */
+.jh-stage-box {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    isolation: isolate;
+    background-color: #060e1b;
+    background-image:
+        linear-gradient(#26425728 1px, transparent 1px),
+        linear-gradient(90deg, #26425728 1px, transparent 1px);
+    background-position: center;
+    background-size: 32px 32px;
+}
+
+.jh-stage {
+    position: relative;
+    min-height: 0;
+    container-type: size;
+}
+
+/* 底板图自己是一个容器：点位与字的大小跟着底板的宽窄变。 */
+.jh-plate {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: min(92cqh, 90cqw);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    container-type: inline-size;
+}
+
+.jh-plate img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mask-image: radial-gradient(ellipse at center, #000 60%, transparent 92%);
+    user-select: none;
+    pointer-events: none;
+}
+
+/* 点位与它旁边那行字的大小：宽的底板各一号，窄的底板（不足 360 像素）缩一号，挨得近的点位的字才不打架。按钮一律 24 像素见方。 */
+.jh-plate-points {
+    --jh-box: 24px;
+    --jh-dot: 18px;
+    --jh-gap: 5px;
+    --jh-label-size: 12px;
+    --jh-label-line: 18px;
+    --jh-label-pad: 6px;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+@container (max-width: 359px) {
+    .jh-plate-points {
+        --jh-dot: 14px;
+        --jh-gap: 4px;
+        --jh-label-size: 12px;
+        --jh-label-line: 14px;
+        --jh-label-pad: 4px;
+    }
+}
+
+.jh-plate-lines {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.jh-plate-overlay {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* 点位：一枚小圆点，旁边一行字写着这一处是什么、眼下选的是什么。选了的字亮起来；必选而没选的，字是暖色的。
+   按钮本身是 24 像素见方，圆点画在正中：手机上也按得着；挨得近的点位按得着的范围会叠一点，看得见的圆点不叠。 */
+.stt-dialog .jh-point {
+    position: absolute;
+    left: var(--jh-x);
+    top: var(--jh-y);
+    width: var(--jh-box);
+    min-height: var(--jh-box);
+    height: var(--jh-box);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: none;
+    color: #a2edf2;
+    pointer-events: auto;
+}
+
+.stt-dialog .jh-point::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--jh-box) - var(--jh-dot)) / 2);
+    border: 1px solid #74ddea99;
+    border-radius: 50%;
+    background: #08121fe6;
+}
+
+.stt-dialog .jh-point::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--jh-box) - var(--jh-dot)) / 2 + var(--jh-dot) * 0.27);
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.7;
+}
+
+.stt-dialog .jh-point:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    z-index: 1;
+}
+
+.stt-dialog .jh-point:is(:hover, :focus-visible, [aria-expanded="true"])::before {
+    border-color: #acfbff;
+    background: #124053;
+}
+
+.stt-dialog .jh-point[data-state="required"] {
+    color: #ffcf8a;
+}
+
+.stt-dialog .jh-point[data-state="required"]::before {
+    border-color: #ffcf8a;
+}
+
+/* 那行字：伸出底板的截到板边（最宽多少由底板那一块算出来），全名在点位的 title 里。 */
+.jh-point-label {
+    position: absolute;
+    max-width: var(--jh-most, none);
+    padding: 0 var(--jh-label-pad);
+    border-radius: 4px;
+    background: #060e1be6;
+    color: var(--stt-muted);
+    font-size: var(--jh-label-size);
+    line-height: var(--jh-label-line);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+
+.jh-point[data-side="right"] .jh-point-label {
+    left: calc(50% + var(--jh-dot) / 2 + var(--jh-gap));
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.jh-point[data-side="left"] .jh-point-label {
+    right: calc(50% + var(--jh-dot) / 2 + var(--jh-gap));
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.jh-point[data-side="top"] .jh-point-label,
+.jh-point[data-side="bottom"] .jh-point-label {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.jh-point[data-side="top"] .jh-point-label {
+    bottom: calc(50% + var(--jh-dot) / 2 + var(--jh-gap));
+}
+
+.jh-point[data-side="bottom"] .jh-point-label {
+    top: calc(50% + var(--jh-dot) / 2 + var(--jh-gap));
+}
+
+.jh-point:is([data-state="picked"], [data-state="default"]) .jh-point-label {
+    background: #0c2a3be6;
+    color: #e4fdff;
+}
+
+.jh-point[data-state="required"] .jh-point-label {
+    background: #2a2110e6;
+    color: #ffcf8a;
+}
+
+/* 点位旁边的那一块：眼下选的、选得上的、还没解锁的，底下是「写一个自己的」。宽的版面浮在图上，位置由引线那一块算出来。 */
+.jh-point-panel {
+    position: absolute;
+    left: var(--jh-panel-left, 58%);
+    top: var(--jh-panel-top, 10%);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: var(--jh-panel-width, 260px);
+    max-height: var(--jh-panel-most, 70%);
+    padding: 10px 11px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    pointer-events: auto;
+    border: 1px solid #3e697d;
+    border-radius: 8px;
+    background: #0b1b2df2;
+    box-shadow: 0 8px 26px #0005;
+}
+
+.jh-point-panel:focus-visible {
+    outline: 2px solid var(--stt-accent);
+    outline-offset: 2px;
+}
+
+.jh-point-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.jh-point-head h2 {
+    color: #e4fdff;
+    font-size: 15px;
+}
+
+.jh-point-note {
+    color: var(--stt-muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.jh-point-now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    color: #cbeaf3;
+    font-size: 13px;
+}
+
+.jh-point-list {
+    display: grid;
+    gap: 4px;
+}
+
+.jh-choice-row {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+}
+
+.stt-dialog .jh-choice {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 9px;
+    border-color: #33546a;
+    background: #0d2333;
+    text-align: left;
+}
+
+.stt-dialog .jh-choice b {
+    font-weight: 600;
+}
+
+.stt-dialog .jh-choice small {
+    display: block;
+    margin-top: 1px;
+    color: var(--stt-muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.stt-dialog .jh-choice[aria-pressed="true"] {
+    border-color: #85e4ee;
+    background: #184255;
+}
+
+.stt-dialog .jh-choice[aria-pressed="true"] small {
+    color: #bfe9f0;
+}
+
+/* 一句话写得长的（自建的部件）：字放大一号，长句子才读得清。 */
+.stt-dialog .jh-choice-long small {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.stt-dialog .jh-choice-edit {
+    flex: none;
+}
+
+.jh-point-locked summary {
+    padding: 4px 2px;
+    color: var(--stt-muted);
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.jh-point-locked .jh-choice {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+}
+
+.jh-point-form {
+    display: grid;
+    gap: 9px;
+}
+
+.jh-point-form .jh-shop-actions {
+    justify-content: end;
+}
+
+/* 右边的写法：顶上一句这件设计器的重点，底下是一栏一栏。整栏能滚（只竖着滚）。 */
+.jh-dpage-detail {
+    min-width: 0;
+    min-height: 0;
+    padding: 12px 18px 16px 21px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+
+.jh-dpage-detail:focus-visible {
+    outline-offset: -2px;
+}
+
+.jh-dpage-brief {
+    color: var(--stt-muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.jh-dpage-brief b {
+    color: #cbeaf3;
+    font-weight: 600;
+}
+
+.jh-form-who,
+.jh-form-tale,
+.jh-form-effects,
+.jh-form-gate,
+.jh-form-words,
+.jh-form-colors {
+    margin-top: 12px;
+}
+
+.jh-form-note:empty {
+    display: none;
+}
+
+/* 下拉框跟着格子宽：不按最长的那一项撑开（题目里有一项名字很长时会伸出这一栏）。 */
+.jh-form select,
+.jh-point-form select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.jh-form-tale textarea {
+    min-height: 240px;
+    line-height: 1.6;
+}
+
+.jh-form-count {
+    text-align: right;
+}
+
+.jh-form-meter {
+    color: #cbeaf3;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.jh-form-count.is-over,
+.jh-form-meter.is-over {
+    color: #ffd9b0;
+}
+
+.jh-effect-rows {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.jh-effect-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px;
+}
+
+.jh-effect-row select {
+    min-width: 0;
+}
+
+.jh-effect-row .stt-icon {
+    width: 32px;
+    min-height: 32px;
+}
+
+.jh-form-texts {
+    display: grid;
+    gap: 10px;
+}
+
+.jh-form-swatches {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.jh-color-row {
+    display: grid;
+    grid-template-columns: 5.5em minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+.jh-color-row > .jh-field-label {
+    padding-top: 6px;
+}
+
+.jh-color-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.stt-dialog .jh-color-chip {
+    min-height: 27px;
+    padding: 2px 10px;
+    border-color: #49778b;
+    border-radius: 999px;
+    background: #0d2333;
+    color: #c3e3ee;
+    font-size: 12.5px;
+}
+
+/* 从树上挑节点的那一行：挑上的小牌、搜索框、对得上的几行。 */
+.jh-pick {
+    display: grid;
+    gap: 6px;
+}
+
+.jh-pick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.jh-pick-chips:empty {
+    display: none;
+}
+
+.jh-pick-hits {
+    display: grid;
+    gap: 3px;
+}
+
+.jh-pick-hits:empty {
+    display: none;
+}
+
+.stt-dialog .jh-pick-hit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
+    gap: 0 8px;
+    min-height: 0;
+    padding: 5px 9px;
+    border-color: #33546a;
+    background: #0d2333;
+    text-align: left;
+}
+
+.stt-dialog .jh-pick-hit b {
+    font-weight: 600;
+}
+
+.stt-dialog .jh-pick-hit small {
+    grid-column: 1;
+    color: var(--stt-muted);
+    font-size: 12px;
+}
+
+.stt-dialog .jh-pick-hit .jh-tag {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+}
+
+/* 底下出件的一行：左边是核对的话，右边是出件的按钮。 */
+.jh-design-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 14px;
+    padding: 9px 18px 10px 21px;
+    border-top: 1px solid var(--stt-line);
+    background: var(--stt-panel);
+}
+
+.jh-design-foot-note {
+    flex: 1 1 320px;
+    min-width: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.jh-design-foot .jh-shop-actions {
+    flex: 0 0 auto;
+}
+
+.jh-shop-verdict.is-warn {
+    color: #ffd9b0;
+}
+
+.jh-shop-verdict.is-bad {
+    color: var(--stt-red);
+}
+
+/* 右边那一栏里的三块：这一局的、设计库、自建的部件。 */
+.jh-design-side .jh-shop-group {
+    margin-top: 0;
+    padding-top: 2px;
+}
+
+.jh-design-side select {
+    width: 100%;
+    margin-top: 8px;
+}
+
+.jh-side-card .jh-shop-card-head strong {
+    font-size: 14.5px;
+}
+
+.jh-side-lines {
+    color: #d5e1f0;
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.jh-side-card .jh-shop-actions {
+    margin-top: 6px;
+}
+
+.jh-dialog .jh-side-card .jh-action {
+    min-height: 29px;
+    padding: 2px 9px;
+    font-size: 12.5px;
+}
+
+.jh-dialog .jh-side-card .jh-primary {
+    margin-right: auto;
+}
+
+.jh-tag-held {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-color: #4f9c8c;
+    color: var(--stt-green);
+}
+
+.jh-tag-held svg {
+    width: 12px;
+    height: 12px;
+}
+
+/* 窄的版面：底板在上，点位旁边的那一块排到底板下面，底板与写法一起滚；出件的一行留在底下，不压着上面的话。两边各留 16 像素。 */
+@media (max-width: 980px) {
+    .jh-design-main {
+        overflow: hidden;
+    }
+
+    .jh-dpage {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .jh-dpage-body {
+        display: block;
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+    }
+
+    .jh-stage-box {
+        display: block;
+        overflow: visible;
+        padding: 6px 0 10px;
+    }
+
+    .jh-stage {
+        height: min(86vw, 46vh);
+    }
+
+    .jh-plate-overlay {
+        position: relative;
+        inset: auto;
+        margin: 8px 12px 0;
+        pointer-events: auto;
+    }
+
+    .jh-point-panel {
+        position: static;
+        width: min(100%, 560px);
+        max-height: none;
+        margin-inline: auto;
+    }
+
+    .jh-dpage-detail {
+        overflow: visible;
+        padding: 16px 16px 12px;
+    }
+
+    .jh-design-foot {
+        flex: none;
+        padding-inline: 16px;
+    }
+
+    .jh-dialog .jh-design-body:has(.jh-design-side:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 42%);
+    }
+
+    .jh-design-side {
+        border-left: 0;
+        border-top: 1px solid var(--stt-line);
+        padding-bottom: 10px;
+    }
+
+    .jh-effect-row {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+}
+
+@media (max-width: 560px) {
+    .jh-stage {
+        height: min(96vw, 44vh);
+    }
+
+    .jh-plate-overlay {
+        margin-inline: 8px;
+    }
+
+    .jh-design-foot .jh-shop-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
 /* ---------- 进化科研台 · 扩展设置里的那一栏 ---------- */
 
 .jh-settings-state {
@@ -3358,6 +4114,15 @@
         display: none;
     }
 
+    /* 手机上图面只有窄窄的一条，图例折成好几行会伸到新芽托盘底下：这一档不排图例。 */
+    .jh-legend {
+        display: none;
+    }
+
+    .jh-boardbar {
+        padding-inline: 16px;
+    }
+
     .jh-status,
     .jh-tray {
         grid-template-columns: minmax(0, 1fr);
@@ -3390,5 +4155,49 @@
 
     .jh-shop-main {
         padding: 12px 14px 14px 16px;
+    }
+}
+
+/* 手机宽度：标题栏排成两行——题目、刷新与关闭在上，几块的切换与开关在下。 */
+@media (max-width: 560px) {
+    .jh-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "title refresh close"
+            "views views power";
+        gap: 6px 8px;
+        padding: 10px 16px;
+    }
+
+    .jh-header h1 {
+        grid-area: title;
+        align-self: center;
+        margin: 0;
+    }
+
+    .jh-views {
+        grid-area: views;
+        margin: 0;
+        justify-self: start;
+    }
+
+    .jh-power {
+        grid-area: power;
+        margin: 0;
+        justify-self: end;
+    }
+
+    .jh-refresh,
+    .jh-close {
+        justify-self: end;
+    }
+
+    .jh-refresh {
+        grid-area: refresh;
+    }
+
+    .jh-close {
+        grid-area: close;
     }
 }

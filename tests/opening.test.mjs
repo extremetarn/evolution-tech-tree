@@ -427,7 +427,7 @@ test('开局基线：歧路停在分岔处，社会形态是它自己的底色',
     assert.equal(punk.state.文明.社会形态, '君主帝国');
     assert.deepEqual(punk.state.科研.$来路.slice(-2), ['industrial', 'steampunk']);
     assert.deepEqual([punk.state.文明.人口, punk.state.文明.疆域, punk.state.文明.军力], [4000, 30, 45]);
-    assert.deepEqual(punk.state.文明.修正, { 人口增长: 5, 生产力: 15, 文化: 5, 食物: 10, 科研: 20, 谍报: 1, 金币: 10 });
+    assert.deepEqual(punk.state.文明.修正, { 人口增长: 5, 生产力: 15, 文化: 5, 食物: 10, 科研: 20, 谍报: 1, 经济指数: 10 });
     assert.deepEqual(punk.state.文明.资源, { 科研产出: 4020, 文化: 3570 });
     assert.equal(punk.state.文明.开放, 60);
 });
@@ -508,7 +508,7 @@ test('给向导的表', () => {
     assert.deepEqual(data.focusDetails.find(item => item.name === '睦邻'), { name: '睦邻', lead: '外交', points: { 开放: 10, 稳定: 5 }, bonus: {} });
     assert.deepEqual(data.focusDetails.find(item => item.name === '尚武'), { name: '尚武', lead: '军事', points: { 军力: 10 }, bonus: { 生产力: 10 } });
     assert.deepEqual([data.traitTerms[0], data.starTerms], [{ ability: '感知', rate: 5, terms: { civil: '科研', stars: '研究' } },
-        { 科研: '研究', 生产力: '矿物', 金币: '能量', 文化: '凝聚力', 信仰: '凝聚力' }]);
+        { 科研: '研究', 生产力: '矿物', 经济指数: '能量', 文化: '凝聚力', 信仰: '凝聚力' }]);
     assert.deepEqual(data.exitKinds, { main: '主流', fork: '歧路', leap: '跨越', return: '回归', revival: '复兴', zeroing: '归零' });
     assert.deepEqual(data.traitPoints, { 攻击: { key: '军力', per: 3 }, 社交: { key: '稳定', per: 2 } });
     assert.deepEqual(data.abilities, ['攻击', '社交', '生命', '速度', '潜行', '感知']);

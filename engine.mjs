@@ -14,6 +14,7 @@
 //   变量树的 科研.$工坊（workshopOf），再并进索引（indexCatalog 的第二个参数）。叙事写不进。
 //   并进来之后就是树上的节点：能立项、能研究、能当前置；与新枝一样是一等节点，同类的新芽能挂在它上面。
 //   只有时代原本的家底（出路的门槛）不把它算进去——出路照树上的规定亮。
+// - 设计器里做出来、编入这一局的设计也是个独立的模块（文明.$设计，见 designsOf）：奇观与巨构的加成每回并进文明层的修正，叙事写不进。
 
 export const VERSION = '0.2.0';
 
@@ -180,6 +181,61 @@ export function workshopRows(input) {
     return Object.values(workshopOf(input?.科研?.$工坊)).flatMap(branch => branch.节点);
 }
 
+// ---------- 设计 ----------
+
+// 设计器里做出来、编入这一局的设计记在变量树的 文明.$设计 下：{ 编号: { 类, 名, 效?, 文 } }。
+// 类是它所属的设计器（建筑、奇观、节日、巨构）；效是它对文明的加成（词条 → 百分比），只有奇观与巨构有；
+// 文是写进叙事的那一段（整体描述、各处的样子、写下的几栏），知识书里的条目照它写。
+// 种族的设计不在这里：它改的是 种族.样貌。
+// 它与工坊清单一样是跟着每一局存的数据，每一回结算都要读：件数与整份的大小都有上限。
+export const DESIGNS = { count: 12, size: 60000 };
+const DESIGN_ID = /^[a-z0-9]{12}$/;
+const DESIGN_CLASSES = new Set(['building', 'wonder', 'festival', 'megastructure']);
+const DESIGN_NAME = 48;
+const DESIGN_TEXT = 2400;
+const DESIGN_TERMS = 6;
+
+// 一份设计清单规范成规定的样子。不合格的不收；写了加成却一条也不合格的也不收。超出的部分从后面起不要。
+export function designsOf(value) {
+    const out = {};
+    if (!isObject(value)) return out;
+    for (const [id, made] of Object.entries(value)) {
+        if (Object.keys(out).length >= DESIGNS.count) break;
+        if (!DESIGN_ID.test(id) || !isObject(made) || !DESIGN_CLASSES.has(made.类) || typeof made.名 !== 'string' || !made.名.trim() || made.名.length > DESIGN_NAME) continue;
+        if (made.文 !== undefined && typeof made.文 !== 'string') continue;
+        const effects = {};
+        if (isObject(made.效)) {
+            for (const [term, size] of Object.entries(made.效).slice(0, DESIGN_TERMS)) {
+                if (typeof term === 'string' && term && typeof size === 'number' && Number.isFinite(size) && size > 0 && size <= 100) effects[term] = size;
+            }
+        }
+        if (made.效 !== undefined && !Object.keys(effects).length) continue;
+        out[id] = { 类: made.类, 名: made.名, ...(Object.keys(effects).length ? { 效: effects } : {}), ...(typeof made.文 === 'string' && made.文 ? { 文: made.文.slice(0, DESIGN_TEXT) } : {}) };
+        if (JSON.stringify(out).length > DESIGNS.size) {
+            delete out[id];
+            break;
+        }
+    }
+    return out;
+}
+
+// 插件写来的一份设计清单收不收：规范化之后一样不少、一样不改才算合格。
+export function designsOk(value) {
+    return isObject(value) && same(designsOf(value), value);
+}
+
+// 这一局的加成算在哪一档词条上：文明幕是 civil，星海幕是 stars；还没开局是空串。编入之前核对哪些词条此刻起作用用得上。
+export function bonusScope(index, input) {
+    const era = eraOf(index, normalize(input));
+    return era ? scopeOf(era) : '';
+}
+
+// 一个加成的词条在这一局算不算：属于所在的幕；或是文明层的词条而这一局在星海幕（换名照算）。星海的词条在文明幕不起作用。
+export function termLive(index, term, scope) {
+    const info = index.terms.get(term);
+    return info?.kind === '百分比' && (info.scope === scope || (info.scope === 'civil' && scope === 'stars'));
+}
+
 // ---------- 目录 ----------
 
 // 卡内目录建成索引：节点按 ID、名称找得到，时代、泳道、词条各成一张表。
@@ -266,6 +322,8 @@ export function normalize(input) {
     文明.时代倾向 = { ...plain(文明.时代倾向) };
     文明.资源 = { ...plain(文明.资源) };
     文明.修正 = { ...plain(文明.修正) };
+    // 设计是个独立的模块，由插件写进来，这里只认：写得不成样子的不收，不让一件坏设计挡住整局。
+    文明.$设计 = designsOf(文明.$设计);
     文明.出路 = list(文明.出路).filter(isObject).map(item => ({ ...item }));
     for (const key of Object.keys(BOUNDED)) 文明[key] = num(文明[key], BOUNDED_DEFAULT[key] ?? 0);
     种族.$已掌握 = strings(种族.$已掌握);
@@ -726,6 +784,17 @@ function derive(index, st, era) {
         const focus = FOCUS_EFFECTS[st.文明.起始侧重];
         for (const [term, value] of Object.entries(focus?.bonus ?? {})) add(FOCUS_TERMS[term]?.[scope] ?? term, value);
     }
+    // 编入这一局的奇观与巨构带的加成：词条属于所在的幕就照算；文明层的词条到了星海幕换成那边的叫法（与侧重、
+    // 种族能力同一张换名表），换不了的照原名算；星海的词条在文明幕不起作用。
+    if (era) {
+        const scope = scopeOf(era);
+        for (const made of Object.values(st.文明.$设计)) {
+            for (const [term, value] of Object.entries(made.效 ?? {})) {
+                if (!termLive(index, term, scope)) continue;
+                add(index.terms.get(term).scope === scope ? term : FOCUS_TERMS[term]?.[scope] ?? term, num(value));
+            }
+        }
+    }
     st.文明.修正 = bonus;
     const meters = new Set(Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter));
     st.文明.资源 = Object.fromEntries(Object.entries(era?.baseline ?? {}).filter(([name]) => meters.has(name)).map(([name, base]) => {
@@ -991,7 +1060,7 @@ const WASTELAND_SCALE = { 人口: 0.2, 疆域: 0.3, 军力: 0.5, 稳定: 30, 开
 // 起始侧重：军力、稳定、开放的一次性加减；时代倾向先给 lead 三分的底子；bonus 落在修正上。
 const FOCUS_EFFECTS = {
     尚武: { 军力: 10, lead: '军事', bonus: { 生产力: 10 } },
-    重商: { 开放: 10, lead: '经济', bonus: { 金币: 10 } },
+    重商: { 开放: 10, lead: '经济', bonus: { 经济指数: 10 } },
     崇文: { lead: '文化', bonus: { 文化: 10 } },
     求真: { lead: '科技', bonus: { 科研: 10 } },
     虔信: { 稳定: 10, lead: '信仰', bonus: { 信仰: 10 } },
@@ -999,7 +1068,7 @@ const FOCUS_EFFECTS = {
 };
 // 修正上的词条按所在的幕换名：星海那边的产出与凝聚另有叫法，换不过来的（人口增长、谍报）就不给。
 const FOCUS_TERMS = {
-    科研: { civil: '科研', stars: '研究' }, 生产力: { civil: '生产力', stars: '矿物' }, 金币: { civil: '金币', stars: '能量' },
+    科研: { civil: '科研', stars: '研究' }, 生产力: { civil: '生产力', stars: '矿物' }, 经济指数: { civil: '经济指数', stars: '能量' },
     文化: { civil: '文化', stars: '凝聚力' }, 信仰: { civil: '信仰', stars: '凝聚力' },
 };
 // 定种之后，种族的能力折算成文明层的长处：每一点折多少，按所在的幕取词条。

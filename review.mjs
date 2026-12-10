@@ -5,11 +5,13 @@
 // 管理密钥只留在这个标签页里（关掉就忘），不进插件的设置；换了一个工坊地址也不带着走。
 
 import { describeBranch, when } from './shop-model.mjs';
+import { DESIGNER_NAMES, KIND_NAMES } from './design.mjs';
 import { createWorkshopApi } from './workshop.mjs';
 
 // 这个标签页里认过的身份存在 sessionStorage 的这一项：{ server, key }。
 const STORE = 'jinhuaTechTree.admin';
-const FILTERS = [['', '全部分支'], ['hidden', '隐藏着的'], ['reported', '有举报的']];
+const FILTERS = [['', '全部'], ['hidden', '隐藏着的'], ['reported', '有举报的']];
+const WORK_NAMES = { component: '组件', design: '设计' };
 const joins = (list, separator = ' · ') => list.filter(Boolean).join(separator);
 
 export function createReview({ main, side, kit }) {
@@ -129,7 +131,7 @@ export function createReview({ main, side, kit }) {
         parts.summary.tabIndex = -1;
         // 挑选：搜名字、作者、编号；只看隐藏着的或有举报的。这两样不重画，写着字焦点不丢。
         const filters = element('div', '', 'jh-shop-filters');
-        const q = input('search', state.q, '搜分支、作者、编号', { placeholder: '搜分支、作者、编号' });
+        const q = input('search', state.q, '搜名字、作者、编号', { placeholder: '搜名字、作者、编号' });
         q.addEventListener('input', () => {
             state.q = q.value;
             if (state.overview) drawLists();
@@ -144,7 +146,11 @@ export function createReview({ main, side, kit }) {
         parts.branches = group('分支', 'jh-review-branches');
         parts.branchList = element('div', '', 'jh-shop-stack');
         parts.branches.append(parts.branchList);
-        main.append(bar, parts.summary, filters, parts.reports, parts.branches);
+        // 组件与设计：与分支同一套管理（看内容、隐藏、删除），各带着自己的设计器与部位。
+        parts.works = group('组件与设计', 'jh-review-works');
+        parts.workList = element('div', '', 'jh-shop-stack');
+        parts.works.append(parts.workList);
+        main.append(bar, parts.summary, filters, parts.reports, parts.branches, parts.works);
         draw();
     }
 
@@ -159,7 +165,9 @@ export function createReview({ main, side, kit }) {
         });
         parts.summary.textContent = state.status === 'loading' && !data ? '正在读取…'
             : state.status === 'error' ? '没有读出来：' + state.message
-                : data ? `共 ${data.branches.length} 支分支（隐藏着 ${data.branches.filter(item => item.hidden).length} 支），待处理的举报 ${data.reports.length} 条。` : '';
+                : data ? `共 ${data.branches.length} 支分支（隐藏着 ${data.branches.filter(item => item.hidden).length} 支）、`
+                    + `${(data.works ?? []).length} 件组件与设计（隐藏着 ${(data.works ?? []).filter(item => item.hidden).length} 件），`
+                    + `待处理的举报 ${data.reports.length} 条。` : '';
         if (!data) return;
         drawLists();
     }
@@ -172,12 +180,38 @@ export function createReview({ main, side, kit }) {
             ? data.reports.map(item => reportCard(item))
             : [element('p', '没有待处理的举报。', 'jh-empty')]));
         const words = state.q.trim().toLowerCase();
-        const rows = data.branches.filter(item => (!words || [item.name, item.author, item.id, item.summary].some(value => String(value ?? '').toLowerCase().includes(words)))
-            && (state.only !== 'hidden' || item.hidden) && (state.only !== 'reported' || item.reports > 0));
+        const matches = item => !words || [item.name, item.author, item.id, item.summary].some(value => String(value ?? '').toLowerCase().includes(words));
+        const rows = data.branches.filter(item => matches(item) && (state.only !== 'hidden' || item.hidden) && (state.only !== 'reported' || item.reports > 0));
         titleOf(parts.branches, `分支（${rows.length} / ${data.branches.length}）`);
         parts.branchList.replaceChildren(...(rows.length
             ? rows.map(item => branchCard(item))
             : [element('p', words || state.only ? '这个条件下没有分支。' : '工坊里还没有分支。', 'jh-empty')]));
+        const works = (data.works ?? []).filter(item => matches(item) && (state.only !== 'hidden' || item.hidden) && (state.only !== 'reported' || item.reports > 0));
+        titleOf(parts.works, `组件与设计（${works.length} / ${(data.works ?? []).length}）`);
+        parts.workList.replaceChildren(...(works.length
+            ? works.map(item => workCard(item))
+            : [element('p', words || state.only ? '这个条件下没有组件与设计。' : '工坊里还没有组件与设计。', 'jh-empty')]));
+    }
+
+    // 一件组件或设计：名字、是哪一类、设计器与部位、作者与编号，底下是看内容与两样管理。
+    function workCard(item) {
+        const card = element('article', '', 'jh-shop-card');
+        const head = element('div', '', 'jh-shop-card-head');
+        head.append(element('strong', item.name), element('span', WORK_NAMES[item.kind] ?? item.kind, 'jh-tag'), element('span', item.hidden ? '已隐藏' : '正常', 'jh-tag' + (item.hidden ? ' is-off' : '')));
+        if (item.reports) head.append(element('span', `举报 ${item.reports}`, 'jh-tag is-warn'));
+        card.append(
+            head,
+            element('p', joins([DESIGNER_NAMES[item.designer] ?? item.designer, item.category, item.author, `编号 ${item.id}`, `第 ${item.version} 版`, '更新于 ' + when(item.updated)]), 'jh-sprout-note'),
+        );
+        if (item.summary) card.append(element('p', item.summary, 'jh-shop-summary'));
+        const actions = element('div', '', 'jh-shop-card-actions');
+        actions.append(
+            marked('看内容', () => void openItem(item), 'jh-action', 'review-look-' + item.id),
+            marked(item.hidden ? '放开' : '隐藏', () => void act({ action: 'hide', id: item.id, hidden: !item.hidden, kind: item.kind }, `${item.hidden ? '放开了' : '隐藏了'}「${item.name}」`), 'jh-action', 'review-hide-' + item.id),
+            arm('删除', () => void act({ action: 'delete', id: item.id, kind: item.kind }, `删除了「${item.name}」`), 'review-erase-' + item.id, '真的删除？'),
+        );
+        card.append(actions);
+        return card;
     }
 
     function branchCard(item) {
@@ -218,16 +252,49 @@ export function createReview({ main, side, kit }) {
         return card;
     }
 
-    // 看一支分支的内容：隐藏着的也读得到，不算下载。开右边那一栏。
+    // 一件组件或设计读成几行：设计器、部位、颜色、文字、加成与舰装；组件另有它的设备数值。
+    function describeWork(pkg) {
+        const rows = [];
+        const design = pkg?.design;
+        if (design) {
+            rows.push({ name: '设计器', value: DESIGNER_NAMES[design.designer] ?? design.designer });
+            if (design.hull) rows.push({ name: '舰体', value: design.hull });
+            if (design.subject) rows.push({ name: '题目', value: design.subject });
+            for (const [slot, value] of Object.entries(design.slots ?? {})) rows.push({ name: slot, value });
+            for (const [channel, list] of Object.entries(design.colors ?? {})) rows.push({ name: channel, value: (list ?? []).join('、') });
+            for (const text of Object.values(design.text ?? {})) rows.push({ name: '文字', value: text });
+            for (const item of design.effects ?? []) rows.push({ name: '加成', value: `${item.term}（${item.size}）` });
+            for (const row of design.parts ?? []) rows.push({ name: '舰装', value: `${row.id}${row.size ? ' ' + row.size : ''} ×${row.quantity}` });
+            for (const custom of design.customs ?? []) rows.push({ name: '自建的', value: custom.name ?? custom.id });
+        }
+        const body = pkg?.component;
+        if (body) {
+            rows.push({ name: '设计器', value: DESIGNER_NAMES[body.designer] ?? body.designer }, { name: '部位', value: body.slot });
+            if (body.requires?.length) rows.push({ name: '要的节点', value: body.requires.join('、') });
+            const gear = body.equipment;
+            if (gear) rows.push({ name: '数值', value: [gear.category, `负载 ${gear.load}`, `散热 ${gear.heat}`, gear.capacity ? `负载上限 +${gear.capacity}` : ''].filter(Boolean).join(' · ') });
+            if (gear?.effect) rows.push({ name: '原创设定', value: gear.effect });
+        }
+        return rows;
+    }
+
+    // 看一件东西的内容：分支是一支节点清单，组件与设计是设计包。隐藏着的也读得到，不算下载。
     async function openItem(item) {
         const mine = ++state.itemTicket;
-        state.item = { id: item.id, name: item.name };
+        const kind = item.kind === 'component' || item.kind === 'design' ? item.kind : 'branch';
+        state.item = { id: item.id, name: item.name, kind };
         state.itemStatus = 'loading';
         kit.openSide('review');
         try {
-            const { pkg } = await api().adminBranch(state.key, item.id);
+            const data = kind === 'branch'
+                ? await api().adminBranch(state.key, item.id)
+                : await api().adminItem(state.key, kind, item.id);
             if (mine !== state.itemTicket) return;
-            state.item = { id: item.id, name: item.name, shown: describeBranch(pkg, kit.contract()) };
+            state.item = {
+                id: item.id, name: item.name, kind, pkg: data.pkg,
+                shown: kind === 'branch' ? describeBranch(data.pkg, kit.contract()) : null,
+                rows: kind === 'branch' ? [] : describeWork(data.pkg),
+            };
             state.itemStatus = 'ready';
         } catch (error) {
             if (mine !== state.itemTicket) return;
@@ -244,11 +311,32 @@ export function createReview({ main, side, kit }) {
         pane.replaceChildren();
         const item = state.item;
         if (!item) return;
-        pane.append(kit.sideHead(item.name || '这一支分支', '收起内容'));
-        if (state.itemStatus === 'loading') return pane.append(element('p', '正在读取这一支分支…', 'jh-empty'));
-        if (state.itemStatus === 'error' || !item.shown) {
-            return pane.append(element('p', '这一支分支读不出来：' + state.message, 'jh-report-text'),
+        const work = item.kind !== 'branch';
+        pane.append(kit.sideHead(item.name || (work ? '这一件' : '这一支分支'), '收起内容'));
+        if (state.itemStatus === 'loading') return pane.append(element('p', work ? '正在读取这一件…' : '正在读取这一支分支…', 'jh-empty'));
+        if (state.itemStatus === 'error' || (!work && !item.shown)) {
+            return pane.append(element('p', (work ? '这一件' : '这一支分支') + '读不出来：' + state.message, 'jh-report-text'),
                 marked('再读一次', () => void openItem(item), 'jh-action', 'review-retry'));
+        }
+        if (work) {
+            const row = (state.overview?.works ?? []).find(one => one.id === item.id);
+            const meta = item.pkg?.meta ?? {};
+            const facts = element('p', joins([WORK_NAMES[item.kind] ?? item.kind, DESIGNER_NAMES[item.pkg?.design?.designer ?? item.pkg?.component?.designer] ?? '', meta.author, `编号 ${item.id}`, `第 ${row?.version} 版`, '更新于 ' + when(row?.updated)]), 'jh-sprout-note');
+            const actions = element('footer', '', 'jh-actions');
+            if (row) {
+                actions.append(
+                    marked(row.hidden ? '放开' : '隐藏', () => void act({ action: 'hide', id: row.id, hidden: !row.hidden, kind: item.kind }, `${row.hidden ? '放开了' : '隐藏了'}「${row.name}」`), 'jh-action', 'review-hide-' + item.id),
+                    arm('删除', () => void act({ action: 'delete', id: row.id, kind: item.kind }, `删除了「${row.name}」`), 'review-erase-' + item.id, '真的删除？'),
+                );
+            }
+            pane.append(facts);
+            if (meta.name) pane.append(element('p', `名字：${meta.name}`, 'jh-sprout-note'));
+            if (meta.summary) pane.append(element('p', meta.summary, 'jh-shop-summary'));
+            if (meta.description) pane.append(element('p', meta.description, 'jh-shop-summary'));
+            const list = element('div', '', 'jh-side-lines');
+            for (const line of item.rows ?? []) list.append(element('p', `${line.name}：${line.value}`, 'jh-side-lines'));
+            pane.append(list, actions);
+            return;
         }
         const branch = state.overview?.branches.find(one => one.id === item.id);
         const facts = element('p', joins([branch?.author, `编号 ${item.id}`, `第 ${branch?.version} 版`, `${branch?.nodes} 个节点`, `下载 ${Number(branch?.downloads || 0).toLocaleString('en-US')}`, '更新于 ' + when(branch?.updated)]), 'jh-sprout-note');

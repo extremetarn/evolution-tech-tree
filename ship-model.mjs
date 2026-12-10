@@ -208,6 +208,11 @@ export function classLabel(design) {
     return `${HULLS.get(design.hullId)?.name ?? '舰船'}-${design.name}`;
 }
 
+// 一件舰装显示出来的几行：只列它自己的数值（上一版的循环科技加成不再进这一版）。
+export function equipmentReadouts(part) {
+    return (part?.stats ?? []).map(([stat, value]) => ({ stat, text: stat + ' ' + value }));
+}
+
 export function specLabel(spec) {
     if (spec.capacity == null) return `负载 ${spec.load}` + (spec.heat ? ` · 散热 ${spec.heat}` : '');
     return (spec.load ? `负载 ${spec.load} · ` : '') + `负载上限 +${spec.capacity} · 散热 ${spec.heat ?? 0}`;

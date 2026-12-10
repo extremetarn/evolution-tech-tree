@@ -21,12 +21,15 @@ import { createWorkshopApi, keepLocal, newAuthorKey, newBranchId, packageOf, rea
 import { parentsFor } from './editor-model.mjs';
 import { createEditor } from './editor.mjs';
 import { createReview } from './review.mjs';
+import { DESIGNER_NAMES, checkComponent, checkDesign, packageOfComponent, packageOfDesign } from './design.mjs';
+import { keep as keepWork, newId } from './designer.mjs';
+import { takeCover } from './cover.mjs';
 
 const NAME = '进化科研台';
 const KIND_OPTIONS = [['', '全部类别'], ...Object.entries(KIND_NAMES)];
 const joins = (list, separator = ' · ') => list.filter(Boolean).join(separator);
 
-export function createShop({ dialog, element, button, loadData, workshop, notice, onEnabled, toBoard }) {
+export function createShop({ dialog, element, button, loadData, workshop, designer, notice, onEnabled, toBoard }) {
     // ---------- 骨架 ----------
 
     const host = element('section', '', 'jh-shop');
@@ -55,7 +58,8 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             <aside class="jh-shop-side" aria-label="分支详情" hidden></aside>
         </div>
         <input type="file" class="jh-shop-file" accept=".json,application/json" hidden>
-        <input type="file" class="jh-shop-import" accept=".json,application/json" hidden aria-label="读进一支分支文件">`;
+        <input type="file" class="jh-shop-import" accept=".json,application/json" hidden aria-label="读进一支分支文件">
+        <input type="file" class="jh-shop-cover" accept="image/png,image/jpeg,image/webp" hidden aria-label="给工坊上的这一支选一张封面">`;
     dialog.append(host);
     const find = selector => host.querySelector(selector);
     const ui = {
@@ -69,6 +73,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         reload: find('.jh-shop-reload'),
         file: find('.jh-shop-file'),
         import: find('.jh-shop-import'),
+        cover: find('.jh-shop-cover'),
         counts: Object.fromEntries([...host.querySelectorAll('[data-count]')].map(node => [node.dataset.count, node])),
     };
 
@@ -93,6 +98,13 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
     let sideOpener = null;
     const browse = { status: 'idle', items: [], page: 1, pages: 1, total: 0, message: '' };
     const terms = { q: '', kind: '', sort: 'new' };
+    // 浏览的那一栏看的是什么：分支、组件还是设计；组件与设计可按设计器筛。三者共用搜索与排序。
+    const SHELVES = [['branch', '分支'], ['component', '组件'], ['design', '设计']];
+    const shelf = { view: 'branch', maker: '' };
+    // 设计器的定义（部位叫什么）：收组件与设计时要核对，列表上也要拿它把部位写成名字。头一回用到时读一次。
+    let defs = null;
+    const slotName = (designerId, slot) => defs?.designers?.find(one => one.id === designerId)?.slots?.find(one => one.id === slot)?.name
+        ?? (designerId === 'ship' ? { power: '供能', weapon: '武器', armor: '装甲', shield: '护盾', device: '设备' }[slot] : null) ?? slot;
     const detail = { id: '', status: 'idle', branch: null, shown: null, message: '' };
     // 导出页写到一半的：挑中的新枝、见过的编号、这一支分支的几栏字。
     let draft = null;
@@ -327,13 +339,29 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
                 void loadBrowse();
             }, 350);
         });
-        form.append(
-            q,
-            select(terms.kind, KIND_OPTIONS, '类别', value => {
+        const shape = select(shelf.view, SHELVES, '看什么', value => {
+            shelf.view = value;
+            shelf.maker = '';
+            terms.kind = '';
+            browse.page = 1;
+            renderBrowse();
+            void loadBrowse();
+        });
+        form.append(q, shape);
+        if (shelf.view === 'branch') {
+            form.append(select(terms.kind, KIND_OPTIONS, '类别', value => {
                 terms.kind = value;
                 browse.page = 1;
                 void loadBrowse();
-            }),
+            }));
+        } else {
+            form.append(select(shelf.maker, [['', '全部设计器'], ...Object.entries(DESIGNER_NAMES)], '设计器', value => {
+                shelf.maker = value;
+                browse.page = 1;
+                void loadBrowse();
+            }));
+        }
+        form.append(
             select(terms.sort, SORTS, '排序', value => {
                 terms.sort = value;
                 void loadBrowse();
@@ -357,9 +385,16 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             drawBrowse();
         }
         try {
-            const page = await createWorkshopApi({ server: serverOf() }).list(listQuery({ ...terms, page: browse.page }));
+            const api = createWorkshopApi({ server: serverOf() });
+            const page = shelf.view === 'branch'
+                ? await api.list(listQuery({ ...terms, page: browse.page }))
+                : await api.listWorks(shelf.view, { q: terms.q, designer: shelf.maker, sort: terms.sort, page: browse.page });
             if (mine !== listTicket) return;
             Object.assign(browse, { status: 'ready', items: page.items, page: page.page, pages: page.pages, total: page.total });
+            if (!defs) {
+                defs = (await designer.data()).context.designers;
+                if (mine !== listTicket) return;
+            }
         } catch (error) {
             if (mine !== listTicket) return;
             console.warn(NAME, error);
@@ -375,6 +410,14 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         const head = element('div', '', 'jh-shop-card-head');
         head.append(element('strong', item.name), badge(item.kind));
         if (state) head.append(element('span', `${fresh() ? '落笔时带上' : '这一局里'} · 第 ${state.版本} 版`, 'jh-tag is-on'));
+        // 作者自己传的封面（在插件里或工坊网页上设的）：有就画，没有的话这一行自己挪上来。
+        // 地址带着封面的版本号：换过封面之后列表里拿到的不会是缓存里的旧图。
+        const thumb = element('img', '', 'jh-shop-thumb');
+        thumb.src = serverOf() + (item.cover?.thumb ?? `/api/branches/${item.id}/cover/thumb`);
+        thumb.alt = '';
+        thumb.loading = 'lazy';
+        thumb.addEventListener('error', () => thumb.remove());
+        card.append(thumb);
         const actions = element('div', '', 'jh-shop-card-actions');
         actions.append(marked('看详情', () => showDetail(item), 'jh-action', 'look-' + item.id), ...switchButtons(item, () => enable({ id: item.id })));
         card.append(
@@ -387,12 +430,64 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         return card;
     }
 
+    // 一件组件或设计：缩略图（有的话）、名字、设计器与部位、作者、简介，底下是「收进库里」。
+    function workCard(item) {
+        const card = element('li', '', 'jh-shop-card');
+        const head = element('div', '', 'jh-shop-card-head');
+        head.append(element('strong', item.name), element('span', DESIGNER_NAMES[item.designer] ?? item.designer, 'jh-tag'));
+        if (item.category && shelf.view === 'component') head.append(element('span', slotName(item.designer, item.category), 'jh-tag'));
+        const thumb = element('img', '', 'jh-shop-thumb');
+        thumb.src = serverOf() + (item.cover?.thumb ?? `/api/${shelf.view}s/${item.id}/cover/thumb`);
+        thumb.alt = '';
+        thumb.loading = 'lazy';
+        thumb.addEventListener('error', () => thumb.remove());
+        card.append(
+            thumb,
+            head,
+            element('p', joins([item.author, `第 ${item.version} 版`, `下载 ${Number(item.downloads || 0).toLocaleString('en-US')}`, when(item.updated)]), 'jh-sprout-note'),
+        );
+        if (item.summary) card.append(element('p', item.summary, 'jh-shop-summary'));
+        const actions = element('div', '', 'jh-shop-actions');
+        actions.append(marked('收进库里', () => void receive(item), 'jh-action', 'take-' + item.id));
+        card.append(actions);
+        return card;
+    }
+
+    // 收一件组件或设计进库里：取回来、按与服务端同一套规矩核对、存进自建部件库或设计库。
+    async function receive(item) {
+        if (kit.busy()) return;
+        const kind = shelf.view;
+        kit.lock(true);
+        try {
+            const { pkg } = await createWorkshopApi({ server: serverOf() }).work(kind, item.id);
+            const context = (await designer.data()).context;
+            const remote = { id: item.id, server: serverOf() };
+            if (kind === 'component') {
+                const checked = checkComponent(pkg, context);
+                if (checked.problems.length) return fail('这一件收不进来', { message: '核对没通过。', problems: checked.problems });
+                await designer.save({ components: keepWork(designer.components(), newId(), packageOfComponent(checked), { remote }) });
+                notice(`收进自建部件库了：「${item.name}」。`, 6000, true);
+            } else {
+                const checked = checkDesign(pkg, context);
+                if (checked.problems.length) return fail('这一件收不进来', { message: '核对没通过。', problems: checked.problems });
+                await designer.save({ designs: keepWork(designer.designs(), newId(), packageOfDesign(checked), { remote }) });
+                notice(`收进设计库了：「${item.name}」。到设计器里打开它。`, 6000, true);
+            }
+            onEnabled?.();
+        } catch (error) {
+            fail('没有收进来', error);
+        } finally {
+            kit.lock(false);
+        }
+    }
+
     function drawBrowse() {
         if (!parts.list) return;
-        const filtered = terms.q || terms.kind;
+        const filtered = terms.q || terms.kind || shelf.maker;
+        const unit = shelf.view === 'branch' ? '支分支' : `件${shelf.view === 'component' ? '组件' : '设计'}`;
         parts.count.textContent = browse.status === 'ready'
-            ? [`找到 ${browse.total} 支分支`, terms.q ? `搜的是「${terms.q}」` : '', terms.kind ? `只看${KIND_NAMES[terms.kind]}` : ''].filter(Boolean).join('，') + '。'
-            : browse.status === 'loading' ? '正在读取分支…' : '';
+            ? [`找到 ${browse.total} ${unit}`, terms.q ? `搜的是「${terms.q}」` : '', terms.kind ? `只看${KIND_NAMES[terms.kind]}` : '', shelf.maker ? `只看${DESIGNER_NAMES[shelf.maker] ?? shelf.maker}` : ''].filter(Boolean).join('，') + '。'
+            : browse.status === 'loading' ? `正在读取${shelf.view === 'branch' ? '分支' : '工坊'}…` : '';
         parts.list.replaceChildren();
         if (browse.status === 'error') {
             const box = element('li', '', 'jh-shop-state');
@@ -402,7 +497,9 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             parts.list.append(box);
         } else if (browse.status === 'ready' && !browse.items.length) {
             const box = element('li', '', 'jh-shop-state');
-            box.append(element('p', filtered ? '这个条件下没有分支。' : '工坊里还没有分支。头一支可以是你的：到「我的分支」里写一支，传上来。', 'jh-empty'));
+            box.append(element('p', filtered ? `这个条件下没有${shelf.view === 'branch' ? '分支' : '这一类的'}。`
+                : shelf.view === 'branch' ? '工坊里还没有分支。头一支可以是你的：到「我的分支」里写一支，传上来。'
+                    : `工坊里还没有${shelf.view === 'component' ? '组件' : '设计'}：在设计器里做一件，点「传到工坊」。`, 'jh-empty'));
             if (filtered) {
                 const clear = marked('清空条件', () => {
                     terms.q = '';
@@ -415,7 +512,7 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
             }
             parts.list.append(box);
         } else {
-            for (const item of browse.items) parts.list.append(branchCard(item));
+            for (const item of browse.items) parts.list.append(shelf.view === 'branch' ? branchCard(item) : workCard(item));
         }
         parts.pager.replaceChildren();
         if (browse.pages > 1) {
@@ -766,6 +863,49 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         return createWorkshopApi({ server: remote?.server || settings.server }).upload(pkg, settings.key, remote?.id || '');
     }
 
+    // 给已经传上去的一支分支换封面：选一张图，缩成封面与缩略图两张存上去。没选图就当没这回事。
+    let covering = null;
+    async function pickCover(item) {
+        covering = item;
+        ui.cover.click();
+    }
+
+    async function sendCover(file) {
+        const item = covering;
+        covering = null;
+        if (!item || !file) return;
+        let picture;
+        try {
+            const settings = workshop.settings();
+            if (!validAuthorKey(settings.key)) throw new Error('换封面要有一把作者密钥：在设置里填上原来那一把。');
+            picture = await takeCover(file);
+        } catch (error) {
+            return report('没有换上封面：' + error.message, [], true);
+        }
+        try {
+            const settings = workshop.settings();
+            await createWorkshopApi({ server: item.remote?.server || settings.server }).setCover('branch', item.remote.id, picture, settings.key);
+            notice(`封面换好了：「${item.pkg.meta?.name ?? item.id}」。工坊上的列表与详情页都跟着换。`, 7000, true);
+        } catch (error) {
+            fail('没有换上封面', error);
+        }
+        if (tab === 'mine') renderMine();
+        if (tab === 'browse' && parts.list) drawBrowse();
+    }
+
+    async function dropCover(item) {
+        try {
+            const settings = workshop.settings();
+            if (!validAuthorKey(settings.key)) throw new Error('去掉封面要有一把作者密钥：在设置里填上原来那一把。');
+            await createWorkshopApi({ server: item.remote?.server || settings.server }).dropCover('branch', item.remote.id, settings.key);
+            notice(`封面去掉了：「${item.pkg.meta?.name ?? item.id}」。`, 7000, true);
+        } catch (error) {
+            fail('没有去掉封面', error);
+        }
+        if (tab === 'mine') renderMine();
+        if (tab === 'browse' && parts.list) drawBrowse();
+    }
+
     async function forget(id) {
         try {
             await workshop.save({ recent: workshop.recent().filter(item => item.id !== id) });
@@ -825,6 +965,10 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         if (state && !fresh()) actions.append(marked('在盘上看', () => toBoard(state.节点.map(row => row[0]), state.名), 'jh-action', 'look-' + item.id));
         actions.append(marked('接着写', () => editor.start(item), 'jh-action', 'write-' + item.id));
         actions.append(...switchButtons(item, () => enable({ local: item })));
+        if (item.remote) {
+            actions.append(marked('换封面', () => void pickCover(item), 'jh-action', 'cover-' + item.id));
+            actions.append(armed('去掉封面', () => void dropCover(item), 'uncover-' + item.id, '真的去掉？'));
+        }
         actions.append(armed('删掉', () => dropLocal(item.id), 'erase-' + item.id));
         card.append(head, element('p', joins([pkg.meta?.author, `第 ${item.version} 版`, `${pkg.nodes?.length ?? 0} 个节点`, '存于 ' + when(item.saved)]), 'jh-sprout-note'));
         if (pkg.meta?.summary) card.append(element('p', pkg.meta.summary, 'jh-shop-summary'));
@@ -1269,6 +1413,11 @@ export function createShop({ dialog, element, button, loadData, workshop, notice
         const file = ui.import.files[0];
         ui.import.value = '';
         if (file) void importFile(file);
+    });
+    ui.cover.addEventListener('change', () => {
+        const file = ui.cover.files[0];
+        ui.cover.value = '';
+        if (file) void sendCover(file);
     });
     // 认过的身份有了、没了（密钥换了、退出了）：标签跟着（画框架时写）；正开着审核页而身份没了，就回到浏览页。
     review.watch(() => {

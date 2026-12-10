@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-    OPENING, OWNED, RULES, VERSION, diff, directive, exitProgress, grownOnBoard, indexCatalog, nodeStates, normalize, openDirective, opening,
+    DESIGNS, OPENING, OWNED, RULES, VERSION, designsOf, designsOk, diff, directive, exitProgress, grownOnBoard, indexCatalog, nodeStates, normalize, openDirective, opening,
     openingData, parseDirectives, parseOpening, parseValue, resolve, scopeNodes, settle, trustMark, trustedBy,
 } from '../engine.mjs';
 
@@ -395,4 +395,44 @@ test('读值与引擎维护的路径', () => {
     assert.equal(parseValue(42), 42);
     assert.ok(OWNED.some(path => path.join('/') === '科研/$已掌握'));
     assert.ok(!OWNED.some(path => path.includes('$new')));
+});
+
+test('设计：编入这一局的奇观与巨构的加成并进修正；文明层的词条到了星海幕换名，星海的词条在文明幕不起作用', () => {
+    const list = {
+        a1b2c3d4e5f6: { 类: 'wonder', 名: '金字塔', 效: { 文化: 10, 生产力: 5, 人口增长: 5 }, 文: '四面的斜面朝着正方位。' },
+        b2c3d4e5f6a1: { 类: 'megastructure', 名: '戴森球', 效: { 能量: 20, 研究: 10, 凝聚力: 5 } },
+        c3d4e5f6a1b2: { 类: 'festival', 名: '长冬节', 文: '雪原上围着篝火守过一年里最长的一夜。' },
+        d4e5f6a1b2c3: { 类: 'building', 名: '干栏飞檐' },
+    };
+    assert.deepEqual(designsOf(list), list);
+    assert.equal(designsOk(list), true);
+    // 不合格的各人不收：类不对、编号不合写法、名字空着、写了加成却一条也不合格、文字不是字。
+    assert.deepEqual(designsOf({
+        vehicle: { 类: 'vehicle', 名: '载具' },
+        A1B2C3D4E5F6: { 类: 'wonder', 名: '大写' },
+        e5f6a1b2c3d4: { 类: 'wonder', 名: '  ' },
+        f6a1b2c3d4e5: { 类: 'wonder', 名: '空加成', 效: { 文化: '大' } },
+        a6b6c6d6e6f6: { 类: 'wonder', 名: '坏加成', 效: { 文化: 0, 生产力: -5 } },
+        badbadbadbad: { 类: 'wonder', 名: '文字不是字', 文: 7 },
+    }), {});
+    assert.equal(designsOk({ ...list, f6a1b2c3d4e5: { 类: 'wonder', 名: '空加成', 效: {} } }), false);
+    // 合格的那几条留下，文字至多 2400 字；件数有上限。
+    assert.deepEqual(designsOf({ e5f6a1b2c3d4: { 类: 'wonder', 名: '半截', 效: { 文化: 10, 科研: 'x' }, 文: 'x'.repeat(2500) } }),
+        { e5f6a1b2c3d4: { 类: 'wonder', 名: '半截', 效: { 文化: 10 }, 文: 'x'.repeat(2400) } });
+    const many = Object.fromEntries(Array.from({ length: 20 }, (_, at) => [at.toString(16).padStart(12, '0'), { 类: 'wonder', 名: `奇观${at}` }]));
+    assert.equal(Object.keys(designsOf(many)).length, DESIGNS.count);
+    assert.deepEqual(designsOf(null), {});
+
+    // 文明幕：文明层的词条照算（产出与增速都看得到），星海的词条不起作用；没有加成的不列。
+    const opened = base();
+    const withDesigns = { ...structuredClone(opened), 文明: { ...structuredClone(opened.文明), $设计: list } };
+    const civil = settle(index, withDesigns).state;
+    assert.deepEqual(civil.文明.修正, { 科研: 15, 谍报: 1, 文化: 10, 生产力: 5, 人口增长: 5 });
+    assert.equal(civil.文明.资源.文化, 385);
+    assert.deepEqual(settle(index, civil).state, civil, '重放是幂等的');
+    // 星海幕：文化并进凝聚力、生产力叫矿物，能量、研究、凝聚力照算；换不了的（人口增长）照原名算。
+    // 这一份开局数据里原先的科研与谍报是种族能力折出来的，星海幕里感知折成研究（15），潜行没有对应的词条。
+    const stars = settle(index, { ...withDesigns, 科研: { ...withDesigns.科研, $时代: 'interstellar' } }).state;
+    assert.deepEqual(stars.文明.修正, { 人口增长: 5, 研究: 25, 矿物: 5, 凝聚力: 15, 能量: 20 });
+    assert.equal(stars.文明.资源.物理研究, 1000);
 });

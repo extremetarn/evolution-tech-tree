@@ -6,7 +6,7 @@
 // 这一局装着的分支按名字触发的那些条目（档案与详解）不在常驻之列，见 workshop-lore.mjs；它的节点在「当前科研」里
 // 与树上原有的节点同一个写法，不另列。
 
-import { resolve } from './engine.mjs';
+import { designsOf, resolve } from './engine.mjs';
 
 // 每一项至多列这么多件；多出的只列名字。
 const LIMIT = 12;
@@ -15,6 +15,7 @@ const LIMIT = 12;
 export const RESIDENT = [
     { name: '当前科研', order: 930 },
     { name: '种族与文化', order: 931 },
+    { name: '奇观与巨构', order: 932 },
 ];
 // 条目上认领常驻项的标记。
 export const RESIDENT_FLAG = 'jinhuaResident';
@@ -83,6 +84,26 @@ export function identityText(tree, index) {
         }
         if (items.length > LIMIT) lines.push(`- 其余只列名字：${items.slice(LIMIT).map(item => item.名称).join('、')}。`);
     }
+    // 编入这一局的建筑风格与节日：是这一局的风物，各列一行，写着它们的样子与规矩。
+    const made = Object.values(designsOf(civ.$设计));
+    for (const [cls, label] of [['building', '建筑'], ['festival', '节日']]) {
+        const items = made.filter(item => item.类 === cls);
+        if (!items.length) continue;
+        lines.push(`${label}：`);
+        for (const item of items.slice(0, LIMIT)) lines.push(`- ${item.名}${item.文 ? `：${item.文.replace(/\n/g, ' ')}` : ''}`);
+    }
+    return lines.join('\n');
+}
+
+// 这一局立起来的奇观与巨构：每件一行，写着它的加成。它们各是什么样子，另有按名字触发的条目（design-lore.mjs）。
+export function monumentText(tree, index) {
+    const made = Object.values(designsOf(tree.文明.$设计)).filter(item => item.类 === 'wonder' || item.类 === 'megastructure');
+    if (!made.length) return '';
+    const lines = ['【奇观与巨构】（这一局立起来的，随每一轮更新）'];
+    for (const item of made) {
+        const bonus = Object.entries(item.效 ?? {}).map(([name, value]) => `${name} ${changeText(index, name, value)}`).join('、');
+        lines.push(`- ${item.名}（${item.类 === 'wonder' ? '奇观' : '巨构'}）${bonus ? `：${bonus}` : ''}`);
+    }
     return lines.join('\n');
 }
 
@@ -92,7 +113,7 @@ export function residentTexts(index, details, statData) {
     const { tree, era } = resolve(index, statData);
     // 还没开局的会话（认不出时代）不写任何东西。
     if (!era) return {};
-    const text = { 当前科研: researchText, 种族与文化: identityText };
+    const text = { 当前科研: researchText, 种族与文化: identityText, 奇观与巨构: monumentText };
     return Object.fromEntries(RESIDENT.map(item => [item.name, text[item.name](tree, index, details)]).filter(([, content]) => content));
 }
 

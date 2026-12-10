@@ -152,10 +152,59 @@ test('与工坊往来：列表、详情、上传、举报', async () => {
     // 管理那边密钥不对：一样翻成一句话。
     replies.push(json(403, { error: '管理密钥不对。' }));
     await assert.rejects(api.adminOverview('wrong'), error => error instanceof Refused && error.message === '管理密钥不对。');
+
+    // 组件与设计：与分支同一套路由，各是一套。列表可按设计器与部位（类别）筛，空着的筛选不进地址。
+    const works = calls.length;
+    replies.push(json(200, { items: [], total: 0 }));
+    await api.listWorks('component', { q: '灯', designer: 'building', category: 'deco', sort: 'hot', page: 2 });
+    assert.equal(calls[works].url, 'https://shop.example/api/components?q=%E7%81%AF&designer=building&category=deco&sort=hot&page=2');
+    replies.push(json(200, { items: [], total: 0 }));
+    await api.listWorks('design');
+    assert.equal(calls[works + 1].url, 'https://shop.example/api/designs?sort=new&page=1');
+    // 详情：带 count=0 是不算下载的读法（编辑器读回现有的封面用）。
+    replies.push(json(200, { work: { id: ID } }));
+    await api.work('design', ID, { count: false });
+    assert.equal(calls[works + 2].url, `https://shop.example/api/designs/${ID}?count=0`);
+    replies.push(json(200, { work: { id: ID } }));
+    await api.work('component', ID);
+    assert.equal(calls[works + 3].url, `https://shop.example/api/components/${ID}`);
+    // 上传：设计与组件各走各的一套；封面放在正文里，密钥照旧只走请求头。id 写着时是传新版本。
+    const cover = { cover: 'data:image/png;base64,AAAA', thumb: 'data:image/png;base64,BBBB' };
+    replies.push(json(201, { id: ID, version: 1 }));
+    assert.deepEqual(await api.uploadWork('design', { format: 'jinhua-design' }, KEY, { cover }), { id: ID, version: 1 });
+    assert.deepEqual([calls[works + 4].url, calls[works + 4].init.method, JSON.parse(calls[works + 4].init.body), calls[works + 4].init.headers['X-Author-Key']],
+        ['https://shop.example/api/designs', 'POST', { pkg: { format: 'jinhua-design' }, cover }, KEY]);
+    replies.push(json(201, { id: ID, version: 2 }));
+    await api.uploadWork('component', { format: 'jinhua-component' }, KEY, { id: ID });
+    assert.deepEqual([calls[works + 5].url, JSON.parse(calls[works + 5].init.body)], ['https://shop.example/api/components', { pkg: { format: 'jinhua-component' }, id: ID }]);
+    // 不带封面、不带编号：那两栏不进正文。
+    assert.equal('cover' in JSON.parse(calls[works + 5].init.body), false);
+    // 管理页读一样东西的内容：三样都走这一个接口，管理密钥只在请求头里。
+    replies.push(json(200, { item: { id: ID }, pkg: {} }));
+    await api.adminItem(ADMIN, 'component', ID);
+    assert.deepEqual([calls[works + 6].url, calls[works + 6].init.method, calls[works + 6].init.headers['X-Admin-Key'], calls[works + 6].init.headers['X-Author-Key'], calls[works + 6].init.body],
+        [`https://shop.example/api/admin/items/component/${ID}`, 'GET', ADMIN, undefined, undefined]);
+    replies.push(json(200, { item: { id: ID }, pkg: {} }));
+    await api.adminItem(ADMIN, 'design', ID);
+    assert.equal(calls[works + 7].url, `https://shop.example/api/admin/items/design/${ID}`);
+    // 封面：给已经传上去的那一件换一张、去掉。三样走同一套，正文是两张 data URL；分支的路径是不规则的那个复数。
+    replies.push(json(200, { ok: true, cover: { v: 2 } }));
+    assert.deepEqual(await api.setCover('design', ID, cover, KEY), { ok: true, cover: { v: 2 } });
+    assert.deepEqual([calls[works + 8].url, calls[works + 8].init.method, JSON.parse(calls[works + 8].init.body), calls[works + 8].init.headers['X-Author-Key'], calls[works + 8].init.headers['Content-Type']],
+        [`https://shop.example/api/designs/${ID}/cover`, 'POST', cover, KEY, 'application/json']);
+    replies.push(json(200, { ok: true, cover: null }));
+    await api.dropCover('branch', ID, KEY);
+    assert.deepEqual([calls[works + 9].url, calls[works + 9].init.method, calls[works + 9].init.body, calls[works + 9].init.headers['Content-Type'], calls[works + 9].init.headers['X-Author-Key']],
+        [`https://shop.example/api/branches/${ID}/cover`, 'DELETE', undefined, undefined, KEY]);
+    // 三样的报错与分支同一套：站点拒收的带着逐条毛病。
+    replies.push(json(400, { error: '这件设计有 1 处不合格。', problems: ['整体说明：还没有写。'] }));
+    await assert.rejects(api.uploadWork('design', {}, KEY), error => error instanceof Refused && error.message === '这件设计有 1 处不合格。' && error.problems.join() === '整体说明：还没有写。');
+    assert.ok(calls.every(call => !String(call.init?.body ?? '').includes(KEY) && !String(call.init?.body ?? '').includes(ADMIN) && !String(call.url).includes(ADMIN)), '两把密钥都不进正文与地址');
     // 密钥里带了中文：请求头发不出去，直接说清楚，不当成连不上，也不发请求。
     const sent = calls.length;
     await assert.rejects(api.adminOverview('一把中文的密钥'), /密钥里只能有英文字母、数字与符号，不能带中文。/);
     await assert.rejects(api.upload({ nodes: [1] }, '作者密钥'), /密钥里只能有英文字母/);
+    await assert.rejects(api.uploadWork('design', {}, '作者密钥'), /密钥里只能有英文字母/);
     assert.equal(calls.length, sent);
 });
 

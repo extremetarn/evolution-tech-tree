@@ -1,19 +1,27 @@
 // 进化科研台 · 入口
 //
-// 装上之后做五件事：
+// 装上之后做六件事：
 //   入口   输入框旁的 ✧、扩展菜单里的「进化科研台」、扩展设置里的打开按钮，三处开的是同一块面板
 //   开关   标题栏与扩展设置里各有一个；关掉之后入口收起、写过的条目撤下，不再往会话里写入任何东西
-//   面板   属于本卡的会话里是时代盘与创意工坊；还没开局是种子加创意工坊的入口，打开的不是这张卡只有一颗种子（见 board.mjs）
-//   条目   每次扫描世界书时按最新快照重算常驻条目与工坊的条目，写进本会话的知识书
-//          （见 resident.mjs、workshop-lore.mjs 与 lorebook.mjs）
+//   面板   属于本卡的会话里是时代盘、创意工坊与设计器；还没开局是种子加创意工坊与设计器的入口，打开的不是这张卡只有一颗种子（见 board.mjs）
+//   条目   每次扫描世界书时按最新快照重算常驻条目、工坊的条目与设计的条目，写进本会话的知识书
+//          （见 resident.mjs、workshop-lore.mjs、design-lore.mjs 与 lorebook.mjs）
 //   工坊   创意工坊是个独立的模块：这一局装着哪几支记在会话的元数据里，开了局由卡内脚本每回结算并进变量树（见 workshop.mjs）；
 //          这里管开关——开局前随便开关，开了局只能再开——并让盘面当下就对得上
+//   设计   设计器也是个独立的模块：这一局编入了哪几件、种族设计定下的样貌记在会话的元数据里，开了局由卡内脚本每回结算并进变量树
+//          （见 designer.mjs）；这里管编入——开局前随便编入、取下，开了局只能再编入——并让盘面与知识书当下就对得上
 //
 // 面板开着的时候，每条消息渲染完、变量更新完都会重读快照。
 
 import { createEraBoard } from './board.mjs';
 import * as Engine from './engine.mjs';
 import { cardBuild, indexFor, loadCatalog } from './catalog.mjs';
+import { compiledOf, createDesigner, loadDesigners, masteredOf, readComponents, readDesigns, writeComponents, writeDesigns } from './designer.mjs';
+import { DEFAULT_CIVILIZATION } from './civilizations.mjs';
+import { loadEquipment } from './ship-model.mjs';
+import { createShipStore } from './ship-store.mjs';
+import { clearShips } from './ship-lore.mjs';
+import { DESIGN_FLAG, designEntries, designEntry } from './design-lore.mjs';
 import { createLoreStore } from './lorebook.mjs';
 import { createMvuLink } from './mvu-link.mjs';
 import { createPower } from './power.mjs';
@@ -26,6 +34,9 @@ const KEY = 'jinhuaTechTree';
 // 创意工坊的模块：这段会话装着的分支放在会话元数据的这一项（分支编号 → 清单里的那一份），跟着聊天文件走。
 // 卡内脚本每回结算照它把分支并进 科研.$工坊。
 const STORE = 'jinhuaWorkshop';
+// 设计的模块：这一局编入的几件设计（designs：编号 → 变量树里的那一份）与种族设计定下的样貌（look）。
+// 卡内脚本每回结算照它把设计并进 文明.$设计、把样貌并进 种族.样貌。
+const DESIGN_STORE = 'jinhuaDesigns';
 const persist = context => import('/script.js').then(module => module.saveSettings());
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -35,12 +46,12 @@ const metadata = () => {
     return isObject(stored) ? stored : {};
 };
 
-// 往会话的元数据里记东西之前：没有打开的会话就记不了；存分支的那一栏不在就建。
-function openStore() {
+// 往会话的元数据里记东西之前：没有打开的会话就记不了；存东西的那一栏不在就建。
+function openStore(name = STORE, what = '分支') {
     const { context, key } = getConversation();
-    if (!key) throw new Error('没有打开的会话，存不下这一支分支。');
+    if (!key) throw new Error(`没有打开的会话，存不下这一${what}。`);
     if (!isObject(context.chatMetadata)) context.chatMetadata = {};
-    if (!isObject(context.chatMetadata[STORE])) context.chatMetadata[STORE] = {};
+    if (!isObject(context.chatMetadata[name])) context.chatMetadata[name] = {};
     return context;
 }
 
@@ -133,7 +144,88 @@ const workshop = {
         throw error;
     })),
 };
-const eraBoard = createEraBoard({ link, getContext: () => getConversation().context, element, button, loadData, power, toast, workshop });
+// 设计器的几样：自建的部件库与设计库（插件的设置，跟着酒馆的账号走）、这一局编入的设计（会话的元数据）与编入的服务。
+// 核对在 designer.mjs，界面在 designers.mjs；数据（设计器定义与舰装索引）读一次，与目录是同一次生成的才用。
+let designerData;
+let designerService;
+const designer = {
+    components: () => readComponents(getConversation().context.extensionSettings),
+    designs: () => readDesigns(getConversation().context.extensionSettings),
+    save: patch => updateSettings(settings => {
+        if (patch.components) writeComponents(settings, patch.components);
+        if (patch.designs) writeDesigns(settings, patch.designs);
+    }),
+    data: () => (designerData ??= loadData().then(loadDesigners).catch(error => {
+        designerData = undefined;
+        throw error;
+    })),
+    module: () => {
+        const stored = metadata()[DESIGN_STORE];
+        return isObject(stored) ? stored : {};
+    },
+    open: () => (designerService ??= Promise.all([designer.data(), loadData()]).then(([loaded, data]) => createDesigner({
+        link,
+        context: loaded.context,
+        current: () => compiledOf(link.read()?.data.stat_data),
+        sync: syncLore,
+        chat: {
+            stored: () => ({ designs: isObject(designer.module().designs) ? designer.module().designs : {}, look: isObject(designer.module().look) ? designer.module().look : {} }),
+            keep: async (id, record) => {
+                const store = openStore(DESIGN_STORE, '件设计').chatMetadata[DESIGN_STORE];
+                if (!isObject(store.designs)) store.designs = {};
+                store.designs[id] = structuredClone(record);
+                await getConversation().context.saveMetadata?.();
+            },
+            keepLook: async (look, id = '') => {
+                const store = openStore(DESIGN_STORE, '件设计').chatMetadata[DESIGN_STORE];
+                store.look = structuredClone(look);
+                // 样貌出自设计库里的哪一件：往后在设计器里找得回来、改得动。
+                if (id) store.lookId = id;
+                else delete store.lookId;
+                await getConversation().context.saveMetadata?.();
+            },
+            drop: async id => {
+                const store = openStore(DESIGN_STORE, '件设计').chatMetadata[DESIGN_STORE];
+                if (isObject(store.designs)) delete store.designs[id];
+                await getConversation().context.saveMetadata?.();
+            },
+        },
+    }), error => {
+        designerService = undefined;
+        throw error;
+    })),
+};
+// 面板：时代盘、创意工坊与设计器三块（board.mjs）。工坊与设计器的服务都在它前头备好。
+// 舰船设计器那一样：设计库与自建库和加的那几件设计器共用；研究状态从最新一楼的快照算（与时代盘同一个来源）；
+// 服役写进本会话的知识书。数据（设计器定义与舰装索引）在设计器那边已经读一次，这里借它的 context。
+let shipContext = null;
+let shipStore;
+const ship = {
+    getConversation,
+    ensure: async () => {
+        if (!shipContext) shipContext = (await designer.data()).context;
+        return shipContext;
+    },
+    getResearch: () => {
+        const statData = link.read()?.data?.stat_data ?? {};
+        const mastered = masteredOf(statData);
+        return {
+            civilization: String(statData?.文明?.类型 ?? DEFAULT_CIVILIZATION),
+            unlocked: ref => mastered.has(ref),
+            name: ref => shipContext?.contract?.nodes?.[ref]?.[0] ?? ref,
+        };
+    },
+    get store() {
+        return (shipStore ??= createShipStore({
+            getConversation, loreStore, designer,
+            context: () => shipContext,
+            getResearch: ship.getResearch,
+            loadEquipment,
+        }));
+    },
+};
+
+const eraBoard = createEraBoard({ link, getContext: () => getConversation().context, element, button, loadData, power, toast, workshop, designer, ship });
 // 条目上次落盘时的内容：内容没变就不碰知识书。
 let persisted = { key: '', signature: '' };
 let boardTimer;
@@ -159,13 +251,13 @@ function markChatBook() {
     document.querySelectorAll('.chat_lorebook_button').forEach(item => item.classList.add('world_set'));
 }
 
-// 插件写进知识书的条目：常驻的与工坊的。
-const mine = entry => Boolean(residentEntry(entry) || workshopEntry(entry));
+// 插件写进知识书的条目：常驻的、工坊的、设计的与舰船的。
+const mine = entry => Boolean(residentEntry(entry) || workshopEntry(entry) || designEntry(entry) || entry?.jinhuaShip || entry?.jinhuaShipRoster);
 
 // 撤下一段会话的知识书里插件写的条目。里面的内容是照某一刻的快照算的，插件不管这段会话之后就不再更新，
 // 留着就是旧账：不靠插件接着玩这一局，叙事眼前一直是过时的东西。
 function retire(key) {
-    return key ? loreStore.retire(key, book => clearResident(book) | clearWorkshop(book)).catch(error => console.warn(NAME, error)) : Promise.resolve(false);
+    return key ? loreStore.retire(key, book => clearResident(book) | clearWorkshop(book) | clearWorkshop(book, DESIGN_FLAG) | clearShips(book)).catch(error => console.warn(NAME, error)) : Promise.resolve(false);
 }
 
 // 开关拨动之后各处跟着变。关掉时面板收起，写过的条目撤下。
@@ -215,21 +307,23 @@ async function reconcile(key, context, sources) {
     // 这一局启用了工坊分支时，索引里带上它们的节点；没有启用就用自带的那一份。
     const index = statData ? indexFor(Engine, data, statData) : data.index;
     const texts = statData ? residentTexts(index, data.details, statData) : {};
-    const lore = workshopEntries(index, statData);
+    const lore = statData ? [...workshopEntries(index, statData), ...designEntries(index, statData)] : [];
     const signature = JSON.stringify([texts, lore]);
     // 这一回扫描里的旧条目换成新内容，这一回就用得上。
     for (const entry of managed ?? []) {
         const item = residentEntry(entry);
         if (item) entry.content = texts[item] ?? entry.content;
-        const mark = workshopEntry(entry);
-        const fresh = mark ? lore.find(one => one[WORKSHOP_FLAG] === mark) : null;
+        const mark = workshopEntry(entry) || designEntry(entry);
+        const fresh = mark ? lore.find(one => (one[WORKSHOP_FLAG] ?? one[DESIGN_FLAG]) === mark) : null;
         if (!fresh) continue;
         entry.content = fresh.content;
         entry.comment = fresh.comment;
         entry.key = [...fresh.keys];
     }
     if ((persisted.key === key && persisted.signature === signature) || (!managed && !Object.keys(texts).length && !lore.length)) return;
-    const { name, book } = await loreStore.edit(key, (book, template) => putResident(book, template, texts) | putWorkshop(book, template, lore));
+    const { name, book } = await loreStore.edit(key, (book, template) => putResident(book, template, texts)
+        | putWorkshop(book, template, lore.filter(one => one[WORKSHOP_FLAG]))
+        | putWorkshop(book, template, lore.filter(one => one[DESIGN_FLAG]), DESIGN_FLAG));
     // 知识书在这一回扫描里载入于落盘之前：新建出来的条目要手动带进这一回。
     for (const entry of Object.values(book.entries)) {
         if (!mine(entry) || managed?.some(have => have.uid === entry.uid)) continue;
@@ -261,6 +355,12 @@ async function alignModule(retry = false) {
     try {
         const opened = await workshop.open();
         await opened.merge(retry);
+    } catch (error) {
+        console.warn(NAME, error);
+    }
+    try {
+        const made = await designer.open();
+        await made.merge(retry);
     } catch (error) {
         console.warn(NAME, error);
     }

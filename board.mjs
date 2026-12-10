@@ -5,7 +5,8 @@
 // 打开的不是这张卡，或者故事还没从创建向导里落笔，面板上只有一颗种子；后一种的种子下面有创意工坊的入口——
 // 开局前就能把分支启用到这一局，落笔的时候跟着进来。
 //
-// 标题栏里在「时代盘」与「创意工坊」之间切换；创意工坊的界面在 shop.mjs，启用的分支的节点由这里画上盘。
+// 标题栏里在「时代盘」「创意工坊」「设计器」之间切换；创意工坊的界面在 shop.mjs，设计器的界面在 designers.mjs，
+// 启用的分支的节点由这里画上盘，编入这一局的设计由这里重读快照之后送到设计器。
 //
 //   点亮   读最新快照 → 规则引擎算出各节点的状态 → 重画
 //   立项   经 MVU 写进快照，再把指令填进输入框，由玩家随下一句发出
@@ -23,6 +24,7 @@ import { parentsFor } from './editor-model.mjs';
 import { appendDirective } from './mvu-link.mjs';
 import { changeText, effectText } from './resident.mjs';
 import { createShop } from './shop.mjs';
+import { createDesigners } from './designers.mjs';
 
 const TAG = '进化科研台';
 const LOG_LINES = 14;
@@ -31,7 +33,7 @@ const LOG_LINES = 14;
 const PROJECT_NOTE = '（立项说明：这一件的立项条件已经满足，它是文明共同作用的成果。接下来的叙事里，让它经由合理的过程被点亮就好。'
     + '不必写成玩家角色本人在安排研究：玩家角色的身份和能力够得着时，优先由玩家角色来推动；够不着时，由文明里相应的人与机构去做。）';
 
-export function createEraBoard({ link, getContext, element, button, loadData, power, toast, workshop }) {
+export function createEraBoard({ link, getContext, element, button, loadData, power, toast, workshop, designer, ship = null }) {
     let dialog;
     let graph;
     let index;
@@ -44,10 +46,11 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
     let noteTimer;
     let openingButton;
     let elements;
-    // 面板上正开着哪一块：时代盘，或者创意工坊。这一局开没开局决定时代盘画盘还是画种子。
+    // 面板上正开着哪一块：时代盘、创意工坊，或者设计器。这一局开没开局决定时代盘画盘还是画种子。
     let active = 'board';
     let seeded = false;
     let shop = null;
+    let designers = null;
     // 这一会话的处境，创意工坊据此定开关怎么拨：seed 是这张卡、还没开局，随便拨；live 是开了局，只能再开；other 是打开的不是这张卡。
     let phase = 'loading';
 
@@ -322,7 +325,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         if (focused) elements.inspector.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
 
-    // 时代盘还是种子，照「正开着哪一块」与「开没开局」摆出来。
+    // 时代盘与种子只在「时代盘」那一块里摆出来；创意工坊与设计器自己管自己的。
     function layout() {
         const board = active === 'board';
         elements.shell.hidden = !board || !seeded;
@@ -338,16 +341,17 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         if (quiet) elements.alert.hidden = true;
     }
 
-    // 种子下面的话与入口。这一局还没开：写上落笔时要带上哪几支，给出创意工坊的入口；
-    // 打开的不是这张卡：说明这两样为什么用不上。一句一行。
+    // 种子下面的话与入口。这一局还没开：写上落笔时要带上哪几支，给出创意工坊与设计器的入口；
+    // 打开的不是这张卡：说明这几样为什么用不上。一句一行。
     function renderSeed() {
         const other = phase === 'other';
         elements.seed.setAttribute('aria-label', other ? '一颗种子：这里不是这张卡的会话' : '一颗种子：故事还没有开始');
         elements.seedTitle.textContent = other ? '这里不是《进化长征》的会话' : '故事还没有开始';
         elements.seedText.textContent = other
-            ? '时代盘与创意工坊都跟着这张卡的一局走，\n换到这张卡的会话才用得上。'
-            : '在创建向导里落笔，时代盘就从这颗种子里长出来。\n想一开局就带着自己挑的东西，可以先启用几支分支。\n落笔的时候，它们跟着进这一局。';
+            ? '时代盘、创意工坊与设计器都跟着这张卡的一局走，\n换到这张卡的会话才用得上。'
+            : '在创建向导里落笔，时代盘就从这颗种子里长出来。\n想一开局就带着自己挑的东西，可以先启用几支分支，\n或者先做几件设计；落笔的时候，它们跟着进这一局。';
         elements.seedShop.hidden = phase !== 'seed';
+        elements.seedDesign.hidden = phase !== 'seed';
         const names = phase === 'seed' ? Object.values(workshop.loaded()).map(item => item.名) : [];
         elements.seedQueue.hidden = !names.length;
         elements.seedQueue.textContent = names.length ? `落笔时带上 ${names.length} 支分支：${names.join('、')}。` : '';
@@ -368,6 +372,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             if (named) notice(`认不出这一局的时代（${named}）：请确认卡与插件是配套的版本。`, 0, true);
             showSeed(!named);
             shop?.update({ ready: false, tree: story?.tree ?? null, phase, era: '', picked: null });
+            designers?.update({ phase, statData: snapshot?.data.stat_data ?? null });
             return;
         }
         phase = 'live';
@@ -383,6 +388,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         }
         if (elements.alert.dataset.keep !== 'true') elements.alert.hidden = true;
         shop?.update({ ready: true, tree: model.tree, phase, era: model.era.id, picked: pickedNode() });
+        designers?.update({ phase, statData: snapshot.data.stat_data });
     }
 
     // 到创意工坊，从树上的一个节点长一支自己的分支。
@@ -390,25 +396,36 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         void setView('shop').then(() => shop.grow(id));
     }
 
-    // 标题栏上换一块：时代盘，或者创意工坊。工坊的界面头一回换过去才搭。
+    // 标题栏上换一块：时代盘、创意工坊，或者设计器。后两块的界面头一回换过去才搭。
     async function setView(view) {
         if (view === active) return;
         active = view;
-        for (const item of [elements.views.board, elements.views.shop]) {
+        const tabs = Object.values(elements.views);
+        for (const item of tabs) {
             item.setAttribute('aria-selected', String(item.dataset.view === view));
             item.tabIndex = item.dataset.view === view ? 0 : -1;
         }
-        if (view === 'shop') {
+        if (view === 'board') {
+            shop?.close();
+            designers?.close();
             layout();
-            shop ??= createShop({ dialog, element, button, loadData, workshop, notice, onEnabled: refresh, toBoard });
+            refresh();
+            return;
+        }
+        if (view === 'shop') {
+            designers?.close();
+            layout();
+            shop ??= createShop({ dialog, element, button, loadData, workshop, designer, notice, onEnabled: refresh, toBoard });
             // 这一局此刻的样子先送到：工坊搭起来之前时代盘已经读过快照了。
             shop.update({ ready: seeded, tree: model?.tree ?? null, phase, era: model?.era.id ?? '', picked: seeded ? pickedNode() : null });
             await shop.open();
             return;
         }
-        shop.close();
+        shop?.close();
         layout();
-        refresh();
+        designers ??= createDesigners({ dialog, element, button, loadData, designer, workshop, ship, onChanged: () => refresh() });
+        designers.update({ phase, statData: link.read()?.data.stat_data ?? null });
+        await designers.open();
     }
 
     // 从创意工坊回到盘上看一支分支的节点：它的节点都不在这个时代就只说一声。
@@ -477,6 +494,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 <div class="jh-views" role="tablist" aria-label="面板上的几块">
                     <button type="button" class="jh-view" id="jh-view-board" role="tab" aria-selected="true" aria-controls="jh-shell" data-view="board">时代盘</button>
                     <button type="button" class="jh-view" id="jh-view-shop" role="tab" aria-selected="false" aria-controls="jh-shop" data-view="shop" tabindex="-1">创意工坊</button>
+                    <button type="button" class="jh-view" id="jh-view-design" role="tab" aria-selected="false" aria-controls="jh-design" data-view="design" tabindex="-1">设计器</button>
                 </div>
                 <label class="jh-power" title="关掉之后入口收起，不再往会话里写入常驻条目。要再打开，到酒馆扩展设置里的「进化科研台」">
                     <input type="checkbox" class="jh-power-input">
@@ -536,7 +554,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                     <h2 class="jh-seed-title"></h2>
                     <p class="jh-seed-text"></p>
                     <p class="jh-seed-queue" role="status" hidden></p>
-                    <button type="button" class="jh-primary jh-seed-shop">去创意工坊挑几支</button>
+                    <div class="jh-seed-links">
+                        <button type="button" class="jh-primary jh-seed-shop">去创意工坊挑几支</button>
+                        <button type="button" class="jh-seed-design">去设计器做几件</button>
+                    </div>
                 </div>
             </section>
             <div class="jh-shell" id="jh-shell" role="tabpanel" aria-labelledby="jh-view-board" hidden>
@@ -592,22 +613,24 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         const find = selector => box.querySelector(selector);
         elements = {
             shell: find('.jh-shell'), seed: find('.jh-seed'), alert: find('.jh-alert'), power: find('.jh-power-input'),
-            seedTitle: find('.jh-seed-title'), seedText: find('.jh-seed-text'), seedShop: find('.jh-seed-shop'), seedQueue: find('.jh-seed-queue'),
+            seedTitle: find('.jh-seed-title'), seedText: find('.jh-seed-text'), seedShop: find('.jh-seed-shop'), seedDesign: find('.jh-seed-design'), seedQueue: find('.jh-seed-queue'),
             facts: find('.jh-facts'), research: find('.jh-research'), exits: find('.jh-exits'),
             boardName: find('.jh-board-name'), inspector: find('.jh-inspector'), inspectorTitle: find('.jh-inspector-title'),
             detail: find('.jh-detail'), actions: find('.jh-actions'), sprouts: find('.jh-sprouts'), grown: find('.jh-grown'),
             log: find('.jh-log'), logOpen: find('.jh-logbox'),
-            views: { board: find('#jh-view-board'), shop: find('#jh-view-shop') },
+            views: { board: find('#jh-view-board'), shop: find('#jh-view-shop'), design: find('#jh-view-design') },
         };
         graph = createEraGraph(find('.jh-graph'), select);
-        for (const item of [elements.views.board, elements.views.shop]) {
+        for (const item of Object.values(elements.views)) {
             item.addEventListener('click', () => void setView(item.dataset.view));
             item.addEventListener('keydown', event => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
-                const other = item === elements.views.board ? elements.views.shop : elements.views.board;
-                other.focus();
-                void setView(other.dataset.view);
+                const tabs = Object.values(elements.views);
+                const at = tabs.indexOf(item);
+                const to = { ArrowLeft: (at + tabs.length - 1) % tabs.length, ArrowRight: (at + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+                tabs[to].focus();
+                void setView(tabs[to].dataset.view);
             });
         }
         find('.jh-close').addEventListener('click', () => box.close());
@@ -633,6 +656,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             find('.jh-close').focus({ preventScroll: true });
         });
         elements.seedShop.addEventListener('click', () => void setView('shop'));
+        elements.seedDesign.addEventListener('click', () => void setView('design'));
         find('.jh-minus').addEventListener('click', () => graph.zoom(0.8));
         find('.jh-plus').addEventListener('click', () => graph.zoom(1.25));
         find('.jh-fit').addEventListener('click', () => graph.fit());
@@ -672,7 +696,8 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         }
         refresh();
         if (active === 'board') graph.resize();
-        else shop?.open();
+        else if (active === 'shop') shop?.open();
+        else designers?.open();
         const built = cardBuild(getContext());
         if (built && built !== index.build && checked !== built + index.build) {
             checked = built + index.build;

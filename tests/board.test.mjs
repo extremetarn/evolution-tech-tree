@@ -103,8 +103,7 @@ test('常驻项的文字', () => {
     assert.equal(changeText(index, '科研', 15), '+15%');
 
     const opening = residentTexts(index, details, settle(index, base()).state);
-    // 常驻两项；启用了工坊分支的局也不多出来——分支的节点在「当前科研」里与树上的节点同一个写法。
-    assert.deepEqual(RESIDENT.map(item => [item.name, item.order]), [['当前科研', 930], ['种族与文化', 931]]);
+    // 常驻三项；启用了工坊分支的局也不多出来——分支的节点在「当前科研」里与树上的节点同一个写法。
     assert.deepEqual(Object.keys(opening), ['当前科研', '种族与文化']);
     assert.match(opening['当前科研'], /^【当前科研】.*\n在研：无\n可立项：\n- 用火〔seam_fire〕（科技）：把火种留在营地/);
     assert.match(opening['当前科研'], /\n- 石器〔seam_stone_tools〕（科技）：打制石器/);
@@ -116,6 +115,21 @@ test('常驻项的文字', () => {
     assert.match(opening['种族与文化'], /\n独门技艺：\n- 火种罐：封着火种的陶罐，搬一回家就把火带上\n/);
     assert.match(opening['种族与文化'], /\n哲学：靠互相取暖活下来的民族/);
     assert.match(opening['种族与文化'], /\n思想与制度：\n- 雪中不弃（哲学发展）：靠互相取暖活下来的民族，相信没有人该被丢在雪里（稳定 \+3）$/);
+
+    // 编入这一局的设计：建筑与节日列在「种族与文化」里，各一行；奇观与巨构另有一项「奇观与巨构」，每件一行写着加成。
+    // 没编入的设计时这一项不列（上面只有两项）。
+    assert.deepEqual(RESIDENT.map(item => [item.name, item.order]), [['当前科研', 930], ['种族与文化', 931], ['奇观与巨构', 932]]);
+    const designed = structuredClone(base());
+    designed.文明.$设计 = {
+        a1b2c3d4e5f6: { 类: 'wonder', 名: '金字塔', 效: { 文化: 10, 生产力: 5 }, 文: '四面的斜面朝着正方位。\n主体：石砌巨殿' },
+        b2c3d4e5f6a1: { 类: 'building', 名: '干栏飞檐', 文: '水边人家的一套做法。\n基座：吊脚高架；取材与做法：竹木为骨。' },
+        c3d4e5f6a1b2: { 类: 'festival', 名: '长冬节', 文: '时日：冬至前后；习俗：围着火吃一顿。' },
+        d4e5f6a1b2c3: { 类: 'megastructure', 名: '戴森球', 效: { 能量: 20 } },
+    };
+    const withDesigns = residentTexts(index, details, designed);
+    assert.deepEqual(Object.keys(withDesigns), ['当前科研', '种族与文化', '奇观与巨构']);
+    assert.equal(withDesigns['奇观与巨构'], '【奇观与巨构】（这一局立起来的，随每一轮更新）\n- 金字塔（奇观）：文化 +10%、生产力 +5%\n- 戴森球（巨构）：能量 +20%');
+    assert.match(withDesigns['种族与文化'], /\n建筑：\n- 干栏飞檐：水边人家的一套做法。 基座：吊脚高架；取材与做法：竹木为骨。\n节日：\n- 长冬节：时日：冬至前后；习俗：围着火吃一顿。$/);
 
     // 在研的带上提升条件；做完的进上一轮的成果。
     let state = base();

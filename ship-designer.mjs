@@ -1,10 +1,9 @@
 import {
-    classLabel, CUSTOM_EQUIPMENT_GROUP, designPart, designPartSize, designUnlockError, equipmentAvailable, equipmentUnlocked,
+    classLabel, CUSTOM_EQUIPMENT_GROUP, designPart, designPartSize, designUnlockError, equipmentAvailable, equipmentReadouts, equipmentUnlocked,
     hullAvailable, hullUnlocked, HULL_GROUPS, HULLS,
     loadEquipment, makeCustomEquipment, MAX_CLASS_NAME, MAX_EQUIPMENT_NAME, MAX_QUANTITY, newDesign, normalizeName, specLabel, totalDesign,
 } from './ship-model.mjs';
 import { createBlueprint, equipmentGroup, SHIP_SYSTEMS } from './ship-blueprint.mjs';
-import { equipmentReadouts } from './repeatable-effects.mjs';
 
 const PAGE_SIZE = 18;
 
@@ -284,7 +283,7 @@ export function createShipDesigner({ dialog, store, getConversation, getResearch
             const info = element('div');
             const label = (part?.name ?? '无法读取的舰装') + (size ? ' · ' + size : '');
             info.append(element('strong', label));
-            const stats = part ? equipmentReadouts(part, research.effects) : [];
+            const stats = part ? equipmentReadouts(part) : [];
             if (stats.length) appendStatLines(info, stats.filter((stat, index) => index === 0 || stat.source), 'small');
             else info.append(element('small', spec ? specLabel(spec) : '请重新选择舰装'));
             const sources = stats.filter(stat => stat.source);
@@ -386,7 +385,7 @@ export function createShipDesigner({ dialog, store, getConversation, getResearch
             const main = element('div');
             main.append(element('strong', part.name));
             if (!custom) main.append(element('small', `${part.family} · T${part.tier}`));
-            const stats = equipmentReadouts(part, research.effects);
+            const stats = equipmentReadouts(part);
             appendStatLines(main, stats, 'p');
             const sources = stats.filter(stat => stat.source);
             if (part.effect || part.mount || sources.length) {

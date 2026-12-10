@@ -10,6 +10,7 @@
 import { changeText } from './resident.mjs';
 
 // 条目上认领这些条目的标记：值写着它属于哪一支的哪一样，重算时按它认回旧条目。
+// 编入这一局的设计另有自己的标记（design-lore.mjs）；增删条目的那两段两种条目共用，标记由参数给。
 export const WORKSHOP_FLAG = 'jinhuaWorkshop';
 
 // 次序与扫描深度，与树上对应的档案相同：详情排在最前让路，科技档案同树上的。
@@ -78,8 +79,8 @@ export function workshopEntries(index, tree) {
     return out;
 }
 
-export function workshopEntry(entry) {
-    return typeof entry?.[WORKSHOP_FLAG] === 'string' ? entry[WORKSHOP_FLAG] : '';
+export function workshopEntry(entry, flag = WORKSHOP_FLAG) {
+    return typeof entry?.[flag] === 'string' ? entry[flag] : '';
 }
 
 function nextUid(entries) {
@@ -89,10 +90,10 @@ function nextUid(entries) {
 }
 
 // 把这本书里这些条目全部摘掉，返回有没有摘下东西。
-export function clearWorkshop(book) {
+export function clearWorkshop(book, flag = WORKSHOP_FLAG) {
     let removed = false;
     for (const uid of Object.keys(book.entries)) {
-        if (!workshopEntry(book.entries[uid])) continue;
+        if (!workshopEntry(book.entries[uid], flag)) continue;
         delete book.entries[uid];
         removed = true;
     }
@@ -101,19 +102,19 @@ export function clearWorkshop(book) {
 
 // 把算好的条目落进知识书：按标记认回旧条目，正文、触发的词、名字变了就改；这一回没有的删掉；缺的建出来。
 // 每条都是绿灯：不常驻、不参与递归，写到触发的词才带进来。返回知识书是否有改动。
-export function putWorkshop(book, template, entries) {
+export function putWorkshop(book, template, entries, flag = WORKSHOP_FLAG) {
     let changed = false;
-    const wanted = new Map(entries.map(entry => [entry[WORKSHOP_FLAG], entry]));
+    const wanted = new Map(entries.map(entry => [entry[flag], entry]));
     for (const [uid, entry] of Object.entries(book.entries)) {
-        const flag = workshopEntry(entry);
-        if (!flag) continue;
-        const next = wanted.get(flag);
+        const mark = workshopEntry(entry, flag);
+        if (!mark) continue;
+        const next = wanted.get(mark);
         if (!next) {
             delete book.entries[uid];
             changed = true;
             continue;
         }
-        wanted.delete(flag);
+        wanted.delete(mark);
         if (entry.content === next.content && entry.comment === next.comment && JSON.stringify(entry.key) === JSON.stringify(next.keys)) continue;
         entry.content = next.content;
         entry.comment = next.comment;
@@ -127,7 +128,7 @@ export function putWorkshop(book, template, entries) {
             ...structuredClone(template), uid, key: [...entry.keys], keysecondary: [], comment: entry.comment, content: entry.content,
             constant: false, selective: false, caseSensitive: false, matchWholeWords: false, addMemo: true,
             order: entry.order, scanDepth: entry.scan, preventRecursion: true, excludeRecursion: true, ignoreBudget: false,
-            [WORKSHOP_FLAG]: entry[WORKSHOP_FLAG],
+            [flag]: entry[flag],
         };
         changed = true;
     }
