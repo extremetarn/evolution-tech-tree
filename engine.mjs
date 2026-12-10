@@ -38,27 +38,31 @@ const SEED_ACTS = ['germination', 'prehistory'];
 const SPROUT_SCOPE = { germination: 'civil', prehistory: 'civil', civilization: 'civil', wasteland: 'civil', stars: 'stars', ascension: 'stars' };
 // 星海那边的三项产出。
 const STAR_METERS = ['物理研究', '社会研究', '工程研究'];
-// 每轮产出的名称与效果词条对不上的几项：词表的 base 没写清时照这张旧表。
+// 每年产出的名称与效果词条对不上的几项：词表的 base 没写清时照这张旧表。
 const RESOURCE_TERMS = { 科研产出: '科研', 物理研究: '研究', 社会研究: '研究', 工程研究: '研究' };
-// 往池子里投料就能推进的获取方式：研究花研究量，巨构花合金，两者都按每轮产出累计。
+// 往池子里投料就能推进的获取方式：研究花研究量，巨构花合金，两者都按每年产出累计。
 const BUILT_MODES = ['research', 'build'];
-// 文明幕的食物不吃基线，按人头现算：每人每轮百分之一份口粮。
+// 文明幕的食物不吃基线，按人头现算：每人每年百分之一份口粮。
 const FOOD_RATE = 0.01;
 // 史前幕留一颗芽要几份口粮。
 const SPROUT_FOOD = 10;
-// 停滞：推进力连续这么多轮压在门槛下，这个时代就停住。
-export const STAGNATION_ROUNDS = 3;
+// 停滞：推进力连着这么多年压在门槛下，这个时代就停住。
+export const STAGNATION_YEARS = 3;
 // 坠落：稳定跌到这个数以下，末日事件的申报才成立；复兴要稳定回到后一个数，人口不低于坠落时。
 const DOOM_STABLE = 30;
 export const REVIVE_STABLE = 40;
 // 失传的东西在复兴之后按这个折找回。
 const LOST_DISCOUNT = 0.4;
-// 废土里止不住跌：推进力连着三轮压在这个数以下，这一局就从废土坠到归零。
+// 废土里止不住跌：推进力连着这么多年压在这个数以下，这一局就从废土坠到归零。
 export const ZEROING_PRESSURE = 30;
-// 造物的工期（轮）：奇观中等，巨构最长；花费照当时的每轮产出来算。建筑与节日是风物，不兴土木。
-const BUILD_ROUNDS = { wonder: 8, megastructure: 12 };
+// 造物的工期（年）：奇观中等，巨构最长；花费照当时的每年产出来算。建筑与节日是风物，不兴土木。
+const BUILD_YEARS = { wonder: 8, megastructure: 12 };
 // 造物吃什么：星海吃合金，其余幕吃生产力。
 const BUILD_METERS = { stars: '合金', civil: '生产力' };
+// 叙事没写年月日、或者换了历（年倒回去）的时候，这一回按一年算。
+const BEAT = 1;
+// 日子连着这么多回没有往前走、手上又压着活，就把停着的事说一声。
+const STILL_DAYS = 3;
 // 文明层里夹在某个范围里的量。
 const BOUNDED = { 人口: [0, Infinity], 疆域: [0, Infinity], 稳定: [0, 100], 开放: [0, 100], 军力: [0, Infinity] };
 const BOUNDED_DEFAULT = { 稳定: 50, 开放: 50 };
@@ -109,6 +113,31 @@ const plain = value => {
 };
 
 const clone = value => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
+
+// 叙事写的年月日：三个整数。没写过、或者写得不全，算空。
+const dateOf = value => {
+    const date = plain(value);
+    if (date.年 === undefined && date.月 === undefined && date.日 === undefined) return null;
+    const year = Math.floor(num(date.年));
+    if (!(year > 0)) return null;
+    return { 年: year, 月: Math.min(12, Math.max(1, Math.floor(num(date.月, 1)))), 日: Math.min(30, Math.max(1, Math.floor(num(date.日, 1)))) };
+};
+
+// 两个日子之间过去了多少年：年 + 月/12 + 日/365，只取正数。换历（年倒回去）算一年。
+function spanOf(before, now) {
+    if (!before || !now) return BEAT;
+    const years = (now.年 - before.年) + (now.月 - before.月) / 12 + (now.日 - before.日) / 365;
+    if (years < 0) return BEAT;
+    return Math.round(years * 100) / 100;
+}
+
+// 写成一句话：一年以上说年，不到一年说月。
+export function spanText(years) {
+    const size = num(years);
+    if (size >= 1) return `${Math.round(size * 10) / 10} 年`;
+    if (size > 0) return `${Math.max(1, Math.round(size * 12))} 个月`;
+    return '没有时间过去';
+}
 
 const byKey = (items, key) => new Map((items ?? []).map(item => [item[key], item]));
 
@@ -264,7 +293,7 @@ export function termLive(index, term, scope) {
     return info?.kind === '百分比' && (info.scope === scope || (info.scope === 'civil' && scope === 'stars'));
 }
 
-// 一项每轮产出身上叠了几成加成：词表的 base 写着这一条乘在谁身上，几条词条可以一起抬同一项产出
+// 一项每年产出身上叠了几成加成：词表的 base 写着这一条乘在谁身上，几条词条可以一起抬同一项产出
 // （文明与文化信仰、星海的能量与经济指数都是这样）。词表没写这条基线的，照旧表认。
 function baseBonus(index, bonus, name, scope) {
     let seen = false;
@@ -346,7 +375,7 @@ export function indexCatalog(catalog, workshop = []) {
         tendency: plain(catalog.tables?.tendency),
         terms: byKey(catalog.vocabulary?.terms, 'name'),
         sproutTypes: (sprout.types ?? []).map(item => ({ ...item })),
-        limits: { per_era: 12, per_game: 80, wither_rounds: 5, ...plain(sprout.limits) },
+        limits: { per_era: 12, per_game: 80, wither_years: 5, ...plain(sprout.limits) },
         rules: { ...RULES, ...plain(catalog.rules) },
     };
 }
@@ -375,6 +404,9 @@ export function normalize(input) {
     // 推进力与停滞：状态由脚本按推进力判；走过的路、末日志、造物三张表都由脚本记账。
     文明.状态 = ['前进', '停滞', '废土'].includes(文明.状态) ? 文明.状态 : '';
     文明.推进力 = num(文明.推进力);
+    // 时间是叙事写的：年月日三个整数。没写过就是空，脚本按一年的默认节拍走。
+    文明.年月日 = dateOf(plain(文明.年月日));
+    文明.$上次 = 文明.年月日 ? dateOf(plain(文明.$上次)) : null;
     文明.走过的路 = Object.fromEntries(Object.entries(plain(文明.走过的路)).map(([era, row]) => {
         const walk = plain(row);
         return [era, { 从哪来: str(walk.从哪来), 进入纪年: str(walk.进入纪年), 离开纪年: str(walk.离开纪年), 停滞多久: num(walk.停滞多久) }];
@@ -399,8 +431,10 @@ export function normalize(input) {
         const project = plain(item);
         return [id, { 名称: str(project.名称, id), 类别: str(project.类别), 花费: num(project.花费), 进度: num(project.进度), 已提升: project.已提升 === true }];
     }));
-    const last = plain(科研.上轮);
-    科研.上轮 = { 完成: strings(last.完成), 事件: strings(last.事件) };
+    const last = plain(科研.上回);
+    科研.上回 = { 完成: strings(last.完成), 事件: strings(last.事件) };
+    // 旧档里叫「上轮」，改叫「上回」之后把它摘掉，免得两笔同时摆在提示词里。
+    delete 科研.上轮;
     科研.可立项 = list(科研.可立项).filter(isObject).map(item => ({ ID: str(item.ID), 名称: str(item.名称), 类别: str(item.类别) }));
     const declared = plain(科研.申报);
     科研.申报 = {
@@ -412,7 +446,9 @@ export function normalize(input) {
         类型: str(item?.类型), 小类: str(item?.小类), 名称: str(item?.名称), 父节点: str(item?.父节点),
         缘起: str(item?.缘起), 说明: str(item?.说明), 效果: { ...plain(item?.效果) },
     });
-    科研.新芽 = Object.fromEntries(Object.entries(plain(科研.新芽)).map(([key, item]) => [key, { ...record(item), 提出轮: num(item?.提出轮) }]));
+    科研.新芽 = Object.fromEntries(Object.entries(plain(科研.新芽)).map(([key, item]) => [key, {
+        ...record(item), 提出岁: num(item?.提出岁), 提出纪年: str(item?.提出纪年),
+    }]));
     科研.$新枝 = Object.fromEntries(Object.entries(plain(科研.$新枝)).map(([key, item]) => [key, {
         ...record(item), 留于纪年: str(item?.留于纪年), 时代: str(item?.时代), 种子: item?.种子 === true,
         阶段: ['待研', '在研', '长成'].includes(item?.阶段) ? item.阶段 : '待研', 花费: num(item?.花费),
@@ -423,6 +459,9 @@ export function normalize(input) {
     科研.$操作 = list(科研.$操作).filter(isObject).map(item => ({ ...item }));
     科研.$日志 = strings(科研.$日志);
     科研.$轮 = num(科研.$轮);
+    // 从开局算起的年数（浮点，一位小数）与「日子连着几回没动」的计数：都按叙事时间记。
+    科研.$岁 = Math.round(num(科研.$岁) * 10) / 10;
+    科研.$停时 = num(科研.$停时);
     科研.$时代 = str(科研.$时代);
     科研.$令牌 = str(科研.$令牌);
     return st;
@@ -671,15 +710,15 @@ const pressureGate = era => num(era?.pressure, 40);
 // 造物吃什么：星海吃合金，其余幕吃生产力。
 export const buildMeter = era => BUILD_METERS[scopeOf(era) === 'stars' ? 'stars' : 'civil'];
 
-// 一件造物的花费：当时那条泳道每轮产出的若干倍。编入那一刻定死，之后换时代也不改。
+// 一件造物的花费：当时那条泳道每年产出的若干倍，也就是要建这么多年。编入那一刻定死，之后换时代也不改。
 function buildCost(st, era, cls) {
-    const rounds = BUILD_ROUNDS[cls] ?? 8;
+    const years = BUILD_YEARS[cls] ?? 8;
     const meter = buildMeter(era);
     const flow = num(st.文明.资源?.[meter]) || num(era?.baseline?.[meter]);
-    return Math.max(rounds, Math.round(rounds * flow));
+    return Math.max(years, Math.round(years * flow));
 }
 
-// 推进力（0–100）：学识、开放、稳定三样合成。学识按这个时代每轮产出相对基线的倍数算，开放与稳定照读数。
+// 推进力（0–100）：学识、开放、稳定三样合成。学识按这个时代每年产出相对基线的倍数算，开放与稳定照读数。
 function pressureOf(index, st, era) {
     const meters = Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter)
         .filter((meter, at, all) => meter && all.indexOf(meter) === at && meter in (era?.baseline ?? {}));
@@ -709,7 +748,7 @@ function beforeEra(index, era) {
     return index.eras.get(line.at(-1)) ?? index.eras.get('medieval');
 }
 
-// 坠落：末日事件由叙事申报，稳定见底才成立。深浅看稳定跌到哪——劫后留在原时代吃一轮重罚，废土与归零进废土。
+// 坠落：末日事件由叙事申报，稳定见底才成立。深浅看稳定跌到哪——劫后留在原时代吃一回重罚，废土与归零进废土。
 function doom(index, st, era, note) {
     const reason = str(st.科研.申报.末日);
     if (!reason) return undefined;
@@ -772,7 +811,7 @@ function revive(index, st, era, note) {
     st.科研.$时代 = target.id;
     st.科研.$来路.push(target.id);
     log.复兴于 = st.文明.纪年 || '复兴之年';
-    st.科研.上轮.事件.push(`复兴：${key}。文明回到${target.name}。`);
+    st.科研.上回.事件.push(`复兴：${key}。文明回到${target.name}。`);
     return note(`「${target.name}」重新立起来了（${key}）。`, 'done');
 }
 
@@ -786,7 +825,7 @@ function rally(index, st, era, note) {
     if (num(st.文明.推进力) < gate) return note(`破局未受理：推进力 ${num(st.文明.推进力)} 还没回到 ${gate}。`, 'reject');
     walkOf(st, era).停滞多久 = 0;
     st.文明.状态 = '前进';
-    st.科研.上轮.事件.push(`破局：${why}。`);
+    st.科研.上回.事件.push(`破局：${why}。`);
     return note(`破局：${why}。`, 'info');
 }
 
@@ -918,27 +957,31 @@ function boost(index, st, ref, note) {
     return note(`「${target.name}」的提升成立（${node.boost}），进度 +${gain}。`, 'info');
 }
 
-// 每一轮给在研的项目加进度；这一回刚立项的从下一轮算起。停滞的时代研究减速，造物照常。
-function advance(index, st, era) {
+// 这一回过去了 step 年：在研的项目与在建的造物照每年产出累进度；这一回刚立项的从下一回算起。
+// 停滞的时代研究减速，造物照常。停滞多久数的也是年：连着几年抬不起头，时代才停住。
+function advance(index, st, era, step) {
     const walk = walkOf(st, era);
+    const gone = Math.max(0, num(step));
     // 废土里数的是另一笔账：推进力压到底还止不住，就不是停住，是坠到归零。
     const wasteland = era.kind === 'wasteland';
-    if (wasteland ? num(st.文明.推进力) <= ZEROING_PRESSURE : num(st.文明.推进力) < pressureGate(era)) walk.停滞多久 += 1;
+    const before = num(walk.停滞多久);
+    if (wasteland ? num(st.文明.推进力) <= ZEROING_PRESSURE : num(st.文明.推进力) < pressureGate(era)) walk.停滞多久 = before + gone;
     else walk.停滞多久 = 0;
-    if (wasteland && num(walk.停滞多久) >= STAGNATION_ROUNDS) {
+    const crossed = before < STAGNATION_YEARS && num(walk.停滞多久) >= STAGNATION_YEARS;
+    if (crossed && wasteland) {
         zeroing(st, era);
-    } else if (!wasteland && num(walk.停滞多久) === STAGNATION_ROUNDS) {
-        st.科研.上轮.事件.push(`时代停住了${era.stagnation ? `：${era.stagnation}` : ''}。`);
+    } else if (crossed) {
+        st.科研.上回.事件.push(`时代停住了${era.stagnation ? `：${era.stagnation}` : ''}。`);
     }
-    const stalled = wasteland || num(walk.停滞多久) >= STAGNATION_ROUNDS;
+    const stalled = wasteland || num(walk.停滞多久) >= STAGNATION_YEARS;
     for (const [id, project] of Object.entries(st.科研.在研)) {
         if (project.新立) continue;
         const meter = index.catalog.lanes?.[laneOf(index, st, id, era)]?.meter;
-        project.进度 += Math.round(num(st.文明.资源[meter]) * (stalled ? 0.5 : 1));
+        project.进度 += Math.round(num(st.文明.资源[meter]) * gone * (stalled ? 0.5 : 1));
     }
     const build = buildMeter(era);
     for (const made of Object.values(st.文明.造物)) {
-        if (made.状态 === '在建') made.进度 += num(st.文明.资源?.[build]);
+        if (made.状态 === '在建') made.进度 += Math.round(num(st.文明.资源?.[build]) * gone);
     }
 }
 
@@ -948,7 +991,7 @@ function zeroing(st, era) {
     if (!log || log.坠深 === '归零') return;
     log.坠深 = '归零';
     log.逆向工程 = st.科研.$遗存.length > 0;
-    st.科研.上轮.事件.push(`「${era.name}」里止不住地跌：记得旧世界的人也没了，这一局坠到了归零。`);
+    st.科研.上回.事件.push(`「${era.name}」里止不住地跌：记得旧世界的人也没了，这一局坠到了归零。`);
 }
 
 // 点数的词条落在同名的文明层字段上；百分比的在派生时并进修正。
@@ -972,7 +1015,7 @@ function complete(index, st, note) {
             st.科研.$已掌握.push(id);
         }
         applyPoints(st, effects);
-        st.科研.上轮.完成.push(project.名称);
+        st.科研.上回.完成.push(project.名称);
         note(project.类别 === '巨构' ? `巨构「${project.名称}」建成。` : `「${project.名称}」研究完成。`, 'done');
         // 树上的巨构建成之后，也记进文明造了什么。
         if (project.类别 === '巨构') {
@@ -984,7 +1027,7 @@ function complete(index, st, note) {
         if (made.状态 !== '在建' || made.进度 < made.花费) continue;
         made.状态 = '建成';
         made.建成纪年 = st.文明.纪年;
-        st.科研.上轮.完成.push(name);
+        st.科研.上回.完成.push(name);
         note(`「${name}」建成。`, 'done');
     }
 }
@@ -997,8 +1040,8 @@ function obtain(index, st, ref, era, note) {
     if (!inScope(index, st, era, node)) return note(`完成「${node.name}」未受理：不在${era.name}的范围里。`, 'reject');
     if (unmet(node, masteredIds(st)).length) return note(`完成「${node.name}」未受理：前置还没满足。`, 'reject');
     st.科研.$已掌握.push(node.id);
-    st.科研.上轮.完成.push(node.name);
-    st.科研.上轮.事件.push(`取得「${node.name}」。`);
+    st.科研.上回.完成.push(node.name);
+    st.科研.上回.事件.push(`取得「${node.name}」。`);
     applyPoints(st, node.effects);
     return note(`登记「${node.name}」。`, 'done');
 }
@@ -1043,8 +1086,9 @@ function nextSproutKey(st) {
     return used.length ? Math.max(...used) + 1 : 1;
 }
 
-// 校验一颗芽的结构；过得去的入册，返回不收的理由（空串表示收下了）。
-function acceptSprout(index, st, raw, era) {
+// 校验一颗芽的结构；过得去的入册，返回不收的理由（空串表示收下了）。at 是它长出来的岁数——
+// 这一回叙事跳了几年，芽是在那几年过完之后冒出来的。
+function acceptSprout(index, st, raw, era, at) {
     const name = str(raw?.名称).trim();
     const bad = why => `新芽「${name || '（未命名）'}」未入册：${why}`;
     if (!name || name.length > 24) return bad('名称要写，且不超过 24 个字。');
@@ -1071,12 +1115,12 @@ function acceptSprout(index, st, raw, era) {
     if (!str(raw?.说明).trim() || !str(raw?.缘起).trim()) return bad('说明与缘起都要写。');
     st.科研.新芽[`芽${nextSproutKey(st)}`] = {
         类型: TYPE_NAMES[type], 小类: type === 'thought' ? subtype : '', 名称: name, 父节点: parent.id,
-        缘起: str(raw.缘起).trim(), 说明: str(raw.说明).trim(), 效果: effects, 提出轮: st.科研.$轮,
+        缘起: str(raw.缘起).trim(), 说明: str(raw.说明).trim(), 效果: effects, 提出岁: num(at, st.科研.$岁), 提出纪年: st.文明.纪年,
     };
     return '';
 }
 
-// mouth 是这一轮还剩几份口粮：史前幕留芽要拿口粮换，别的幕里是 null，不记账。
+// mouth 是这一年还剩几份口粮：史前幕留芽要拿口粮换，别的幕里是 null，不记账。
 function keep(index, st, key, era, note, mouth) {
     const sprout = st.科研.新芽[key];
     if (!sprout) return note(`留芽「${key}」未受理：没有这颗芽。`, 'reject');
@@ -1093,7 +1137,8 @@ function keep(index, st, key, era, note, mouth) {
         留于纪年: st.文明.纪年, 时代: era.id, 种子: SEED_ACTS.includes(era.act), 花费: 0,
         阶段: sprout.类型 === '部件' ? '长成' : '待研',
     };
-    delete st.科研.$新枝[id].提出轮;
+    delete st.科研.$新枝[id].提出岁;
+    delete st.科研.$新枝[id].提出纪年;
     if (sprout.类型 === '部件') return note(`留下部件「${sprout.名称}」，长在这个种族身上。`, 'done');
     st.科研.$新枝[id].花费 = grownCost(index, sprout.类型, era);
     return note(`留下「${sprout.名称}」，排进研究。`, 'start');
@@ -1121,7 +1166,7 @@ function schedule(index, st, era, note, fresh) {
     }
 }
 
-// 由已掌握的东西推出来的几样：每轮产出的修正与实际数值、可立项清单、亮着的出路、幕与时代的名称。
+// 由已掌握的东西推出来的几样：每年产出的修正与实际数值、可立项清单、亮着的出路、幕与时代的名称。
 function derive(index, st, era) {
     const mastered = masteredIds(st);
     const bonus = {};
@@ -1148,7 +1193,7 @@ function derive(index, st, era) {
     // 奇观与巨构编入这一局之后要建：编入那一刻定下工期与花费，建成之后它的加成才开始算（见 complete）。
     if (era) {
         for (const made of Object.values(st.文明.$设计)) {
-            if (!BUILD_ROUNDS[made.类] || st.文明.造物[made.名]) continue;
+            if (!BUILD_YEARS[made.类] || st.文明.造物[made.名]) continue;
             st.文明.造物[made.名] = { 类别: made.类, 解锁节点: '', 状态: '在建', 进度: 0, 花费: buildCost(st, era, made.类), 建成纪年: '' };
         }
     }
@@ -1172,7 +1217,7 @@ function derive(index, st, era) {
         st.文明.倾向 = score;
         st.文明.形态 = formOf(index, st, era, score);
     }
-    // 每轮的产出：时代基线 × （1 + 词表说乘在这项上的那些加成）。基线里认得出的名字都收——泳道用到的产出，
+    // 每年的产出：时代基线 × （1 + 词表说乘在这项上的那些加成）。基线里认得出的名字都收——泳道用到的产出，
     // 以及词表里有的那几样（能量、矿物、合金、凝聚力），后者没有泳道当货币，但奇观巨构的加成要打在它们身上。
     const scope = scopeOf(era);
     const meters = new Set(Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter));
@@ -1186,11 +1231,11 @@ function derive(index, st, era) {
         st.文明.幕 = index.acts.get(era.act)?.name ?? era.act;
         st.文明.时代 = era.name;
     }
-    // 推进力与停滞：推进力由产出与读数算；停滞由连续几轮的推进力定下来的。废土另算一档：那不是停住，是换了一种处境。
+    // 推进力与停滞：推进力由产出与读数算；停滞由连着几年的推进力定下来的。废土另算一档：那不是停住，是换了一种处境。
     if (era) {
         st.文明.推进力 = pressureOf(index, st, era);
         const walk = walkOf(st, era, str(st.文明.走过的路[era.id]?.从哪来) || (era.from ?? [])[0] || '');
-        st.文明.状态 = era.kind === 'wasteland' ? '废土' : num(walk.停滞多久) >= STAGNATION_ROUNDS ? '停滞' : '前进';
+        st.文明.状态 = era.kind === 'wasteland' ? '废土' : num(walk.停滞多久) >= STAGNATION_YEARS ? '停滞' : '前进';
     }
     // 奇观与巨构编入这一局之后要建：编入那一刻定下工期与花费，建成之后它的加成才开始算（见 complete）。
     st.科研.可立项 = researchable(index, st, era, mastered).map(node => ({ ID: node.id, 名称: node.name, 类别: node.laneName }));
@@ -1221,7 +1266,7 @@ function clamp(st) {
     for (const name of Object.keys(st.文明.时代倾向)) st.文明.时代倾向[name] = Math.max(0, num(st.文明.时代倾向[name]));
 }
 
-// 结算一次。round 为真表示这是一条叙事消息：在研的项目各推进一轮，上轮成果重新计，轮次加一；
+// 结算一次。round 为真表示这是一条叙事消息：按叙事写的年月日算出这一回过去多少年，在研的项目与在建的造物照此累进度；
 // 否则只是玩家的操作或一次重读：只受理指令、操作与申报，不推进。
 // 玩家的话里带着开局指令、而这一局还没开局时，先照指令落笔，再往下结算；opening 是落笔时写好的扮演者。
 export function settle(index, input, pass = {}) {
@@ -1265,7 +1310,7 @@ export function settle(index, input, pass = {}) {
     derive(index, st, era);
     // 称号不在那三支里，另走一段：改得动的记进 questions，由调用处写回。
     const questions = settleTitles({ ...input, 扮演者: actor ?? input?.扮演者 }, pass, note);
-    if (round) st.科研.上轮 = { 完成: [], 事件: [] };
+    if (round) st.科研.上回 = { 完成: [], 事件: [] };
 
     for (const item of parseDirectives(pass.directives ?? '')) {
         if (item.kind === '立项') st.科研.申报.立项.push(item.ref);
@@ -1273,7 +1318,7 @@ export function settle(index, input, pass = {}) {
         else st.科研.$操作.push({ 操作: item.kind, 芽: item.ref });
     }
     const fresh = new Set();
-    // 史前幕：这一轮的口粮就是留芽的本钱，一轮的余粮吃完了就不再收。生命萌芽幕还没有口粮这一档，不记账。
+    // 史前幕：一年的口粮就是留芽的本钱，一年的余粮吃完了就不再收。生命萌芽幕还没有口粮这一档，不记账。
     const mouth = SEED_ACTS.includes(era.act) && num(st.文明.资源?.食物) > 0 ? { left: num(st.文明.资源.食物) } : null;
     for (const action of st.科研.$操作) {
         const before = Object.keys(st.科研.$新枝).length;
@@ -1284,7 +1329,9 @@ export function settle(index, input, pass = {}) {
 
     for (const ref of st.科研.申报.立项) start(index, st, ref, era, note);
     for (const ref of st.科研.申报.触发) boost(index, st, ref, note);
-    if (round) advance(index, st, era);
+    // 这一回过去了多少年：叙事写的年月日与上一回读到的比。同一天就是零，跳过去几十年就照几十年算。
+    const step = round ? spanOf(st.文明.$上次, st.文明.年月日) : 0;
+    if (round) advance(index, st, era, step);
     complete(index, st, note);
     for (const ref of st.科研.申报.完成) obtain(index, st, ref, era, note);
     // 末日、复兴、破局都在这一份申报里过一遍：坠落会把时代换掉，后面的账跟着换。
@@ -1293,19 +1340,20 @@ export function settle(index, input, pass = {}) {
     rally(index, st, era, note);
     era = eraOf(index, st);
 
+    const born = Math.round((num(st.科研.$岁) + step) * 10) / 10;
     st.科研.申报.新芽.forEach((raw, position) => {
         if (position >= SPROUT_BATCH) return note(`新芽「${str(raw?.名称, '（未命名）')}」未入册：一次至多递交 ${SPROUT_BATCH} 颗。`, 'reject');
-        const why = acceptSprout(index, st, raw, era);
+        const why = acceptSprout(index, st, raw, era, born);
         if (why) note(why, 'reject');
-        else st.科研.上轮.事件.push(`长出一颗芽：「${str(raw.名称)}」，等玩家留。`);
+        else st.科研.上回.事件.push(`长出一颗芽：「${str(raw.名称)}」，等玩家留。`);
     });
 
-    // 没人留的芽，过了期限就枯。
-    const life = num(index.limits.wither_rounds, 5);
+    // 没人留的芽，过了期限就枯。岁数按这一回过完的日子算：新冒出来的芽从这一刻起算，不受这回跳的时间牵连。
+    const life = num(index.limits.wither_years, 5);
     for (const [key, sprout] of Object.entries(st.科研.新芽)) {
-        if (round && st.科研.$轮 - sprout.提出轮 >= life) {
+        if (round && born - sprout.提出岁 >= life) {
             delete st.科研.新芽[key];
-            st.科研.上轮.事件.push(`「${sprout.名称}」没人留，枯了。`);
+            st.科研.上回.事件.push(`「${sprout.名称}」没人留，枯了。`);
         }
     }
 
@@ -1314,7 +1362,17 @@ export function settle(index, input, pass = {}) {
     derive(index, st, era);
     st.科研.申报 = { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' };
     for (const project of Object.values(st.科研.在研)) delete project.新立;
-    if (round) st.科研.$轮 += 1;
+    // 时间往前拨了这么多年，记进岁数；叙事写了年月日的，另记下这一回读到的是哪一天。
+    if (round) {
+        st.科研.$岁 = Math.round((num(st.科研.$岁) + step) * 10) / 10;
+        st.科研.$轮 += 1;
+        st.科研.$停时 = step === 0 ? num(st.科研.$停时) + 1 : 0;
+        st.文明.$上次 = st.文明.年月日 ? { ...st.文明.年月日 } : null;
+        if (step >= 2) st.科研.上回.事件.push(`这一回过去了 ${spanText(step)}。`);
+        if (st.科研.$停时 === STILL_DAYS && (Object.keys(st.科研.在研).length || Object.values(st.文明.造物).some(made => made.状态 === '在建'))) {
+            st.科研.上回.事件.push('日子一直没有往前走：研究还在，动工还在，进度却停着。该把年月日往前拨一拨了。');
+        }
+    }
     st.科研.$日志 = log.slice(-LOG_LINES).map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
     return { state: st, log, opening: actor, questions };
 }
@@ -1828,6 +1886,10 @@ export function opening(index, input, choices) {
     st.文明.起始侧重 = later ? focusName : '';
     st.文明.史记 = later ? record : [];
     st.文明.纪年 = '';
+    // 开局的第一天：元年元月元日。此后由叙事把日子往前拨，科研与建造都照它算。
+    // 上一回的日子还没记下，所以开局的头一回结算按一年走，和从前按轮计一个样。
+    st.文明.年月日 = { 年: 1, 月: 1, 日: 1 };
+    st.文明.$上次 = null;
     st.文明.时代倾向 = Object.fromEntries(LEADS.map(lead => [lead, lead === focus.lead ? 3 : 0]));
     st.科研.$令牌 = newToken();
     derive(index, st, era);
@@ -1945,7 +2007,7 @@ export function openingData(index) {
 // 引擎维护的路径：结算后与原值不同的，整项写回。
 export const OWNED = [
     ['文明', '幕'], ['文明', '时代'], ['文明', '哲学'], ['文明', '修正'], ['文明', '资源'], ['文明', '出路'],
-    ['科研', '在研'], ['科研', '上轮'], ['科研', '可立项'], ['科研', '申报'], ['科研', '新芽'],
+    ['科研', '在研'], ['科研', '上回'], ['科研', '可立项'], ['科研', '申报'], ['科研', '新芽'],
     ['科研', '$新枝'], ['科研', '$已掌握'], ['科研', '$遗存'], ['科研', '$失传'], ['科研', '$轮'], ['科研', '$时代'],
     ['科研', '$来路'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
 ];

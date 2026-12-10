@@ -211,7 +211,7 @@ test('选项：能挂东西的时代、一类节点在某时代放哪、能选�
     assert.equal(typeOf({}), 'tech');
 });
 
-test('花费：部件三十点进化点，其余是那条泳道在这个时代每轮基准产出的一倍半', () => {
+test('花费：部件三十点进化点，其余是那条泳道在这个时代每年基准产出的一倍半', () => {
     assert.equal(suggestCost({ type: 'part', era: 'settled', lane: 'SPECIES' }, contract), 30);
     assert.equal(suggestCost({ type: 'tech', era: 'settled', lane: 'TECH' }, contract), 600);
     assert.equal(suggestCost({ type: 'thought', era: 'settled', lane: 'CIVIC' }, contract), 525);

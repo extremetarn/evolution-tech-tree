@@ -20,12 +20,19 @@ const seed = () => read('初始变量.json');
 // 开过局的变量树：空白种子照样例落笔（定居、文明意志、茸耳族）。
 const base = () => settle(index, seed(), { directives: openDirective(read('开局样例.json')) }).state;
 
+// 叙事时间往后走一年：日子不动，研究就不动，所以走一轮先拨一年。
+const tick = input => {
+    const date = input.文明?.年月日;
+    if (date) input.文明.年月日 = { 年: (Number(date.年) || 0) + 1, 月: date.月, 日: date.日 };
+    return input;
+};
+
 // 走一轮叙事：把申报写进变量树，再结算。
 function round(state, declared = {}, directives = '') {
     const input = base();
     Object.assign(input, structuredClone(state));
     Object.assign(input.科研.申报, structuredClone(declared));
-    return settle(index, input, { round: true, directives });
+    return settle(index, tick(input), { round: true, directives });
 }
 
 // 玩家的一次操作（插件的写入，或玩家消息里的指令），不推进。
@@ -49,7 +56,7 @@ test('目录索引', () => {
     assert.equal(index.byId.get('seam_fire').effects.人口增长, 5);
     assert.equal(index.eras.get('settled').scope.join(','), 'CIVIC,SPECIES,TECH');
     assert.equal(index.acts.get('civilization').name, '文明');
-    assert.deepEqual(index.limits, { per_era: 12, per_game: 80, wither_rounds: 5 });
+    assert.deepEqual(index.limits, { per_era: 12, per_game: 80, wither_years: 5 });
     assert.equal(VERSION, '0.2.0');
 });
 
@@ -79,14 +86,14 @@ test('研究循环：立项、推进、完成、效果并进产出', () => {
     assert.deepEqual(first.state.科研.在研, { seam_fire: { 名称: '用火', 类别: '科技', 花费: 250, 进度: 0 } });
     // 这一回刚立项的不推进；科技那条线占着，可立项里只剩市政。
     assert.deepEqual(ready(first.state), ['seam_language']);
-    assert.deepEqual(first.state.科研.上轮, { 完成: [], 事件: [] });
+    assert.deepEqual(first.state.科研.上回, { 完成: [], 事件: [] });
     assert.equal(first.state.科研.$轮, 1);
     assert.deepEqual(first.state.科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' });
 
     const second = round(first.state);
     assert.equal(second.state.科研.在研.seam_fire, undefined);
     assert.deepEqual(done(second.state), ['seam_fire']);
-    assert.deepEqual(second.state.科研.上轮.完成, ['用火']);
+    assert.deepEqual(second.state.科研.上回.完成, ['用火']);
     assert.deepEqual(second.state.文明.修正, { 人口增长: 5, 科研: 15, 谍报: 1 });
     assert.deepEqual(ready(second.state), ['seam_stone_tools', 'tech_pottery', 'seam_language']);
 
@@ -97,7 +104,7 @@ test('研究循环：立项、推进、完成、效果并进产出', () => {
 
     const fourth = round(third.state);
     assert.deepEqual(done(fourth.state), ['seam_fire', 'seam_stone_tools', 'seam_language']);
-    assert.deepEqual(fourth.state.科研.上轮.完成, ['石器', '语言']);
+    assert.deepEqual(fourth.state.科研.上回.完成, ['石器', '语言']);
     // 语言的 文化+5% 并进了文化的产出。
     assert.equal(fourth.state.文明.资源.文化, 368);
     assert.equal(fourth.state.文明.资源.科研产出, 460);
@@ -162,20 +169,21 @@ test('完成：靠事件取得的东西由叙事申报，研究类的不收', ()
     const result = round(medieval, { 完成: ['星坠'] });
     assert.deepEqual(rejected(result), []);
     assert.ok(done(result.state).includes('opp_starfall'));
-    assert.deepEqual(result.state.科研.上轮.完成, ['星坠']);
-    assert.ok(result.state.科研.上轮.事件.includes('取得「星坠」。'));
+    assert.deepEqual(result.state.科研.上回.完成, ['星坠']);
+    assert.ok(result.state.科研.上回.事件.includes('取得「星坠」。'));
 });
 
 test('新芽：结构校验', () => {
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 稳定: 3 } };
     const good = round(base(), { 新芽: [council] });
     assert.deepEqual(rejected(good), []);
+    // 这一轮叙事走了一年，芽是在这一年年尾冒出来的，岁数就从这一年算起。
     assert.deepEqual(good.state.科研.新芽, {
         芽3: {
-            类型: '思想', 小类: '制度', 名称: '火塘议会', 父节点: '枝1', 缘起: '两族为水源争执之后', 说明: '各族长老围火塘议事', 效果: { 稳定: 3 }, 提出轮: 0,
+            类型: '思想', 小类: '制度', 名称: '火塘议会', 父节点: '枝1', 缘起: '两族为水源争执之后', 说明: '各族长老围火塘议事', 效果: { 稳定: 3 }, 提出岁: 1, 提出纪年: '',
         },
     });
-    assert.ok(good.state.科研.上轮.事件.includes('长出一颗芽：「火塘议会」，等玩家留。'));
+    assert.ok(good.state.科研.上回.事件.includes('长出一颗芽：「火塘议会」，等玩家留。'));
     assert.equal(good.state.科研.新芽.芽3.父节点, '枝1');
 
     const bad = round(base(), {
@@ -238,7 +246,7 @@ test('新芽：留下、研究、长成', () => {
     assert.equal(kept.state.科研.$新枝.枝3.时代, 'settled');
     // 开局的纪年由叙事在第一段里立下，这时还是空的。
     assert.equal(kept.state.科研.$新枝.枝3.留于纪年, '');
-    assert.equal(kept.state.科研.$新枝.枝3.提出轮, undefined);
+    assert.equal(kept.state.科研.$新枝.枝3.提出岁, undefined);
     assert.deepEqual(kept.state.科研.在研.枝3, { 名称: '火塘议会', 类别: '新枝·思想', 花费: 525, 进度: 0 });
     assert.deepEqual(ready(kept.state), ['seam_fire', 'seam_stone_tools']);
     assert.match(kept.state.科研.$日志.at(-1), /留下「火塘议会」，排进研究/);
@@ -246,7 +254,7 @@ test('新芽：留下、研究、长成', () => {
     const grown = round(round(kept.state).state).state;
     assert.equal(grown.科研.$新枝.枝3.阶段, '长成');
     assert.equal(grown.科研.在研.枝3, undefined);
-    assert.deepEqual(grown.科研.上轮.完成, ['火塘议会']);
+    assert.deepEqual(grown.科研.上回.完成, ['火塘议会']);
     assert.equal(grown.文明.开放, 53);
     assert.deepEqual(ready(grown), ['seam_fire', 'seam_stone_tools', 'seam_language']);
 
@@ -270,14 +278,14 @@ test('新芽：市政那条线忙着时先排队，空出来自动立项', () =>
     assert.equal(freed.state.科研.在研.枝3.进度, 0);
 });
 
-test('新芽：没人留的芽过五轮就枯；在册有上限', () => {
+test('新芽：没人留的芽过五年就枯；在册有上限', () => {
     const council = { 名称: '火塘议会', 类型: '思想', 小类: '制度', 父节点: '雪中不弃', 说明: '各族长老围火塘议事', 缘起: '两族为水源争执之后', 效果: { 稳定: 3 } };
     let state = round(base(), { 新芽: [council] }).state;
     for (let count = 0; count < 4; count++) state = round(state).state;
     assert.ok(state.科研.新芽.芽3);
     state = round(state).state;
     assert.equal(state.科研.新芽.芽3, undefined);
-    assert.ok(state.科研.上轮.事件.includes('「火塘议会」没人留，枯了。'));
+    assert.ok(state.科研.上回.事件.includes('「火塘议会」没人留，枯了。'));
 
     const crowded = base();
     for (let item = 0; item < 12; item++) crowded.科研.$新枝[`枝${item + 2}`] = { ...crowded.科研.$新枝.枝1, 名称: `旧枝${item}`, 时代: 'settled' };
@@ -348,11 +356,11 @@ test('叙事写的数值被夹回范围；旧写法的二元组也认', () => {
     const legacy = base();
     legacy.文明.稳定 = [70, '秩序与人心'];
     legacy.科研.$已掌握 = [['seam_fire'], '已掌握'];
-    legacy.科研.上轮 = { 完成: ['用火', '石器'], 事件: [] };
+    legacy.科研.上回 = { 完成: ['用火', '石器'], 事件: [] };
     const old = settle(index, legacy);
     assert.equal(old.state.文明.稳定, 70);
     assert.deepEqual(old.state.科研.$已掌握, ['seam_fire']);
-    assert.deepEqual(old.state.科研.上轮.完成, ['用火', '石器']);
+    assert.deepEqual(old.state.科研.上回.完成, ['用火', '石器']);
     assert.deepEqual(normalize({}).科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' });
 });
 

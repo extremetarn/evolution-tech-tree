@@ -6,24 +6,26 @@
 // 这一局装着的分支按名字触发的那些条目（档案与详解）不在常驻之列，见 workshop-lore.mjs；它的节点在「当前科研」里
 // 与树上原有的节点同一个写法，不另列。
 
-import { REVIVE_STABLE, STAGNATION_ROUNDS, ZEROING_PRESSURE, buildMeter, designsOf, predictedForm, resolve } from './engine.mjs';
+import { REVIVE_STABLE, STAGNATION_YEARS, ZEROING_PRESSURE, buildMeter, designsOf, predictedForm, resolve } from './engine.mjs';
 
 // 每一项至多列这么多件；多出的只列名字。
 const LIMIT = 12;
 const str = value => (typeof value === 'string' ? value : '');
 const num = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
-// 这个时代此刻的处境：往前走、停住了，还是在废土里。叙事每一轮都得看见这一行，不然写着写着就忘了门槛冻着。
-function seasonText(era, civ) {
+// 这个时代此刻的处境：往前走、停住了，还是在废土里。叙事每一回都得看见这一行，不然写着写着就忘了门槛冻着。
+// 末尾带上叙事时间：他在哪一年，从开局算起过了多少年。科研与建造都照这个时间走。
+function seasonText(era, civ, research) {
     const gate = num(era.pressure);
     const pressure = num(civ.推进力);
+    const when = `纪年 ${str(civ.纪年) || '未定'}（从开局算起 ${num(research?.$岁)} 年）`;
     if (civ.状态 === '废土') {
-        return `${era.name}｜废土：研究慢一半，推进力连着 ${STAGNATION_ROUNDS} 轮压在 ${ZEROING_PRESSURE} 以下就坠到归零；出路是复兴——稳定回到 ${REVIVE_STABLE}、人口回到坠落时、手里有旧世界的钥匙，三者齐了由玩家确认。`;
+        return `${era.name}｜废土：研究慢一半，推进力连着 ${STAGNATION_YEARS} 年压在 ${ZEROING_PRESSURE} 以下就坠到归零；出路是复兴——稳定回到 ${REVIVE_STABLE}、人口回到坠落时、手里有旧世界的钥匙，三者齐了由玩家确认。${when}`;
     }
     if (civ.状态 === '停滞') {
-        return `${era.name}｜停滞：推进力 ${pressure}，门槛 ${gate}——研究慢一半，出路冻着；推进力回到门槛以上，再来一件由头（外来冲击、改革功业、机遇）才破得开。`;
+        return `${era.name}｜停滞：推进力 ${pressure}，门槛 ${gate}——研究慢一半，出路冻着；推进力回到门槛以上，再来一件由头（外来冲击、改革功业、机遇）才破得开。${when}`;
     }
-    return `${era.name}｜推进力 ${pressure}／门槛 ${gate}｜前进`;
+    return `${era.name}｜推进力 ${pressure}／门槛 ${gate}｜前进｜${when}`;
 }
 
 // 气质：五条轴里最打眼的两条，加上照这样下去会成什么形态。判过形态之后改写形态本身。
@@ -66,11 +68,11 @@ export function effectText(effects, index) {
     return Object.entries(effects ?? {}).map(([name, value]) => `${name} ${changeText(index, name, value)}`).join('、');
 }
 
-// 现在在研什么、能立项什么、上轮做成了什么。叙事申报时要点名节点，所以写成「名称〔ID〕」。
+// 现在在研什么、能立项什么、上回做成了什么。叙事申报时要点名节点，所以写成「名称〔ID〕」。
 export function researchText(tree, index, details, era) {
     const research = tree.科研;
-    const lines = ['【当前科研】（这一局的科研现状，随每一轮更新）'];
-    if (era) lines.push(seasonText(era, tree.文明));
+    const lines = ['【当前科研】（这一局的科研现状，随叙事时间更新）'];
+    if (era) lines.push(seasonText(era, tree.文明, research));
     const active = Object.entries(research.在研);
     lines.push(active.length ? '在研：' : '在研：无');
     for (const [id, project] of active.slice(0, LIMIT)) {
@@ -97,16 +99,16 @@ export function researchText(tree, index, details, era) {
         const where = era?.kind === 'wasteland' ? '废土里造不出来，等复兴之后走回那个时代再' : '';
         lines.push(`失传（${where}按四成花费找回）：${named(research.$失传)}`);
     }
-    const last = [...research.上轮.完成.map(name => `完成「${name}」`), ...research.上轮.事件];
-    lines.push(`上轮：${last.length ? last.join('；') : '没有值得记的事'}`);
-    lines.push(`至此 ${research.$轮} 轮。`);
+    const last = [...research.上回.完成.map(name => `完成「${name}」`), ...research.上回.事件];
+    lines.push(`上回：${last.length ? last.join('；') : '没有值得记的事'}`);
+    lines.push(`至此 ${str(tree.文明.纪年) || '纪年未定'}，从开局算起 ${research.$岁} 年。`);
     return lines.join('\n');
 }
 
 // 这个种族长什么样、信什么、有哪些自己的东西。长成的新枝按类归：部件归身体，科技是独门技艺，思想里小类是节庆的归节日。
 export function identityText(tree, index) {    const race = tree.种族;
     const civ = tree.文明;
-    const lines = ['【种族与文化】（这一局长出来的样子，随每一轮更新）'];
+    const lines = ['【种族与文化】（这一局长出来的样子，随叙事时间更新）'];
     lines.push([race.名称, race.起源环境, race.食性].filter(Boolean).join('｜') + (race.描述 ? `：${race.描述}` : ''));
     const looks = Object.entries(race.样貌 ?? {}).filter(([, value]) => value).map(([slot, value]) => `${slot}＝${value}`);
     if (looks.length) lines.push(`样貌：${looks.join('，')}`);
@@ -148,7 +150,7 @@ export function monumentText(tree, index, era) {
     const made = Object.values(designsOf(tree.文明.$设计)).filter(item => item.类 === 'wonder' || item.类 === 'megastructure');
     if (!made.length) return '';
     const meter = era ? buildMeter(era) : '';
-    const lines = ['【奇观与巨构】（这一局立起来的，随每一轮更新）'];
+    const lines = ['【奇观与巨构】（这一局立起来的，随叙事时间更新）'];
     for (const item of made) {
         const bonus = Object.entries(item.效 ?? {}).map(([name, value]) => `${name} ${changeText(index, name, value)}`).join('、');
         const works = tree.文明.造物[item.名];

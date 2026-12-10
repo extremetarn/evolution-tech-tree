@@ -93,7 +93,7 @@ test('资源：史前幕三样都摆得出来，进化点不算每轮产出', ()
 });
 
 test('口粮：史前幕留一颗芽要十份，二十份口粮一轮只够两颗', () => {
-    const sprout = name => ({ 类型: '部件', 小类: '', 名称: name, 父节点: 'bio_cell', 缘起: '试', 说明: '试', 效果: { 攻击: 1 }, 提出轮: 0 });
+    const sprout = name => ({ 类型: '部件', 小类: '', 名称: name, 父节点: 'bio_cell', 缘起: '试', 说明: '试', 效果: { 攻击: 1 }, 提出岁: 0 });
     const st = world({ era: 'tribal', sprouts: { 芽1: sprout('硬壳'), 芽2: sprout('长爪'), 芽3: sprout('厚皮') } });
     const after = settle(index, st, { directives: '【科研台·留芽】芽1\n【科研台·留芽】芽2\n【科研台·留芽】芽3' });
     const made = after.state;
@@ -128,7 +128,7 @@ test('巨构：星级时代的巨构能立项，靠合金一轮一轮建起来',
     // 一万合金，每轮八百：十二轮多一点，第十三轮落成。
     assert.equal(rounds, 13);
     assert.ok(moving.科研.$已掌握.includes('gigastructural_constructs'));
-    assert.deepEqual(moving.科研.上轮.完成, ['超级巨构工程资质']);
+    assert.deepEqual(moving.科研.上回.完成, ['超级巨构工程资质']);
 });
 
 test('巨构：不能靠叙事申报凭空完成', () => {

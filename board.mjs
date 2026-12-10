@@ -99,16 +99,16 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         const push = chip('推进力', String(civ.推进力), 'jh-chip-push');
         push.title = era.kind === 'wasteland'
             ? '废土不受推进力约束：研究慢一半，出路是复兴'
-            : `门槛 ${era.pressure ?? 0}：连续 ${Engine.STAGNATION_ROUNDS} 轮低于门槛，时代停住`;
+            : `门槛 ${era.pressure ?? 0}：连着 ${Engine.STAGNATION_YEARS} 年低于门槛，时代停住`;
         const season = chip('状态', civ.状态 || '—', civ.状态 === '前进' ? '' : 'jh-chip-stop');
         elements.facts.replaceChildren(
             chip('幕', act), chip('时代', era.name), chip('纪年', civ.纪年 || '—'), season, push, chip('社会形态', civ.社会形态 || '—'),
             chip('人口', Engine.countText(civ.人口)), chip('疆域', String(civ.疆域)), chip('稳定', String(civ.稳定)),
-            chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('轮次', String(tree.科研.$轮)),
+            chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('已过', `${tree.科研.$岁} 年`),
         );
         const meters = element('span', '', 'jh-meters');
-        meters.append(element('i', '每轮产出', 'jh-chip-label'));
-        for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, `${value}/轮`));
+        meters.append(element('i', '每年产出', 'jh-chip-label'));
+        for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, `${value}/年`));
         // 修正有两样：按点加的（军力、稳定、谍报……）与按百分比加的。带不带百分号，写法与常驻条目里是同一份。
         if (Object.keys(civ.修正).length) meters.append(element('i', '修正', 'jh-chip-label'));
         for (const [name, value] of Object.entries(civ.修正)) meters.append(chip(name, changeText(index, name, value), 'jh-chip-mod'));
@@ -130,7 +130,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             row.addEventListener('click', () => select(id));
             elements.research.append(row);
         }
-        // 在研下面是造物：奇观与巨构编入之后还要建，进度按每轮的生产力（星海是合金）走，建成了才加成。
+        // 在研下面是造物：奇观与巨构编入之后还要建，进度按每年的生产力（星海是合金）走，建成了才加成。
         const meter = Engine.buildMeter(era);
         for (const [name, made] of Object.entries(civ.造物)) {
             const row = element('div', '', 'jh-project');
@@ -263,7 +263,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             }
             if (node.entry) hint(section(host, '档案正文'), node.entry);
         } else if (model.detail(item.id)?.unlock) hint(section(host, '解锁'), model.detail(item.id).unlock);
-        hint(section(host, node.category === 'part' ? '进化点' : '研究量'), `${node.cost ?? '—'}，按每轮的「${node.meter || '科研产出'}」累计`);
+        hint(section(host, node.category === 'part' ? '进化点' : '研究量'), `${node.cost ?? '—'}，按每年的「${node.meter || '科研产出'}」累计`);
         const project = tree.科研.在研[item.id];
         if (project) {
             hint(host, `在研：${Math.round(project.进度)} / ${project.花费}${project.已提升 ? '，已经提升过' : ''}`);
@@ -289,7 +289,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         const effects = effectText(sprout.效果, index);
         card.append(
             element('strong', sprout.名称),
-            element('span', `${key} · ${sprout.类型}${sprout.小类 ? ' · ' + sprout.小类 : ''} · 挂在「${parent}」下 · 第 ${sprout.提出轮} 轮提出`, 'jh-sprout-note'),
+            element('span', `${key} · ${sprout.类型}${sprout.小类 ? ' · ' + sprout.小类 : ''} · 挂在「${parent}」下 · ${sprout.提出纪年 || '开局'}提出`, 'jh-sprout-note'),
             element('p', sprout.缘起, 'jh-sprout-line'),
             element('p', sprout.说明 + (effects ? `（${effects}）` : ''), 'jh-sprout-line'),
         );

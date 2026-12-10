@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "catalogBuild": "bbca44c09b78",
+  "catalogBuild": "0f51ffe2aaf0",
   "designers": [
     {
       "id": "species",
@@ -2638,7 +2638,7 @@
           {
             "name": "科研",
             "scope": "civil",
-            "desc": "每轮的研究产出"
+            "desc": "每年的研究产出"
           },
           {
             "name": "生产力",
@@ -2663,7 +2663,7 @@
           {
             "name": "食物",
             "scope": "civil",
-            "desc": "每轮的产出"
+            "desc": "每年的产出"
           },
           {
             "name": "人口增长",
@@ -2673,12 +2673,12 @@
           {
             "name": "能量",
             "scope": "stars",
-            "desc": "星海每轮的产出"
+            "desc": "星海每年的产出"
           },
           {
             "name": "矿物",
             "scope": "stars",
-            "desc": "星海每轮的产出"
+            "desc": "星海每年的产出"
           },
           {
             "name": "合金",
@@ -3799,7 +3799,7 @@
           {
             "name": "科研",
             "scope": "civil",
-            "desc": "每轮的研究产出"
+            "desc": "每年的研究产出"
           },
           {
             "name": "生产力",
@@ -3824,7 +3824,7 @@
           {
             "name": "食物",
             "scope": "civil",
-            "desc": "每轮的产出"
+            "desc": "每年的产出"
           },
           {
             "name": "人口增长",
@@ -3834,12 +3834,12 @@
           {
             "name": "能量",
             "scope": "stars",
-            "desc": "星海每轮的产出"
+            "desc": "星海每年的产出"
           },
           {
             "name": "矿物",
             "scope": "stars",
-            "desc": "星海每轮的产出"
+            "desc": "星海每年的产出"
           },
           {
             "name": "合金",
@@ -3877,5 +3877,5 @@
       "effects": null
     }
   ],
-  "build": "397155e25080"
+  "build": "f150329450ca"
 }

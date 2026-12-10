@@ -32,10 +32,12 @@ const choices = (extra = {}) => ({
 });
 // 在某个时代落笔。
 const openAt = (idx, era, extra = {}) => settle(idx, seed(), { directives: openDirective(choices({ era, ...extra })) }).state;
-// 走一轮叙事。
+// 走一轮叙事，叙事时间往后一年。
 function round(idx, state, declared = {}) {
     const input = structuredClone(state);
     Object.assign(input.科研.申报, structuredClone(declared));
+    const date = input.文明?.年月日;
+    if (date) input.文明.年月日 = { 年: (Number(date.年) || 0) + 1, 月: date.月, 日: date.日 };
     return settle(idx, input, { round: true });
 }
 const rejected = result => result.log.filter(line => line.level === 'reject').map(line => line.text);
@@ -196,7 +198,7 @@ test('结算：科技与思想照常立项、研究、完成', () => {
     const second = round(g, founded.state);
     assert.ok(second.state.科研.$已掌握.includes(WS.kiln));
     assert.equal(second.state.科研.在研[WS.school].进度, 350);
-    assert.deepEqual(second.state.科研.上轮.完成, ['试用窑']);
+    assert.deepEqual(second.state.科研.上回.完成, ['试用窑']);
     assert.deepEqual(second.state.文明.修正, { 科研: 15, 生产力: 5, 谍报: 1 });
     // 再一轮：学派也完成，科研 +10% 并进产出：400 × 1.25。
     const third = round(g, second.state);
@@ -234,7 +236,7 @@ test('部件：不走研究，靠叙事申报取得', () => {
     const bought = round(g, withBranch(tribal), { 完成: [WS.fin] });
     assert.deepEqual(rejected(bought), []);
     assert.ok(bought.state.科研.$已掌握.includes(WS.fin));
-    assert.deepEqual(bought.state.科研.上轮.完成, ['试用鳍']);
+    assert.deepEqual(bought.state.科研.上回.完成, ['试用鳍']);
     // 定种之后部件长在种族泳道上；换了时代，生命萌芽的那件就不在范围里了。
     const settled = settle(index, seed(), { directives: openDirective(sample()) }).state;
     const both = checkBranch({

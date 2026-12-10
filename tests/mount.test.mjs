@@ -490,7 +490,7 @@ test('入口', async t => {
         const entries = Object.values(app.books.get(app.name).entries);
         assert.deepEqual(flags(entries), [...carried, '玩家自己写的']);
         const [monuments, identity, pyramid] = ['奇观与巨构', '种族与文化', `设计·${ONE}`].map(flag => entries.find(entry => entry.jinhuaResident === flag || entry.jinhuaDesign === flag));
-        assert.equal(monuments.content, '【奇观与巨构】（这一局立起来的，随每一轮更新）\n- 金字塔（奇观）未动工：文化 +10%、生产力 +5%');
+        assert.equal(monuments.content, '【奇观与巨构】（这一局立起来的，随叙事时间更新）\n- 金字塔（奇观）未动工：文化 +10%、生产力 +5%');
         // 样貌照模块里的那几格；建筑列在「种族与文化」里。
         assert.match(identity.content, /\n样貌：[^\n]*耳＝狐耳/);
         assert.match(identity.content, /\n建筑：\n- 干栏飞檐：水边人家的一套做法。$/);

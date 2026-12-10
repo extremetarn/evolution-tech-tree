@@ -49,7 +49,7 @@ const tree = withBranch(plain);
 const g = indexCatalog(catalog, workshopRows(tree));
 // 带着分支结算过一回的变量树：可立项等派生字段里已经有了工坊的节点。
 const live = settle(g, tree).state;
-const RESEARCH = '获取方式：研究，立项后每轮累计进度';
+const RESEARCH = '获取方式：研究，立项后按年累计进度';
 const BUY = '获取方式：购买，花进化点长出，即时生效';
 const idKey = id => `/(?<![A-Za-z0-9_])${id}(?![A-Za-z0-9_])/i`;
 const byFlag = (entries, flag) => entries.find(entry => entry[WORKSHOP_FLAG] === flag);

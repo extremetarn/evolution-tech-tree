@@ -1,7 +1,7 @@
 // 进化科研台 · 时代树
 //
 // 一整棵树摆在面板上：走过的、现在所在、亮着能去的、还没到的，各是一个样子；停住的时代有标记，
-// 坠落与复兴的路另色标出。点一个时代看它的底子——幕、门槛、社会形态、每轮产出、里程碑、出路、末日与坠向。
+// 坠落与复兴的路另色标出。点一个时代看它的底子——幕、门槛、社会形态、每年产出、里程碑、出路、末日与坠向。
 // 这里只读快照，不写任何变量：走哪一条、现在走还是留下，都由玩家在时代盘上确认。
 
 import { exitProgress } from './engine.mjs';
@@ -16,7 +16,7 @@ function detailLines(index, tree, era, model) {
     lines.push(['这一段', KIND_NAMES[era.kind] ?? era.kind]);
     if (era.social) lines.push(['社会形态', era.social]);
     if (era.baseline) {
-        lines.push(['每轮产出', Object.entries(era.baseline).map(([name, value]) => `${name} ${value}`).join('、')]);
+        lines.push(['每年产出', Object.entries(era.baseline).map(([name, value]) => `${name} ${value}`).join('、')]);
     }
     if (Number.isFinite(Number(era.pressure))) lines.push(['推进力门槛', String(era.pressure)]);
     if (era.threshold !== undefined && era.threshold !== null && (era.milestones ?? []).length) {

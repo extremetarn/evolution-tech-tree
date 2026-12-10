@@ -140,7 +140,7 @@ export function parentsFor(type, contract) {
     return Object.entries(contract?.nodes ?? {}).filter(([id, [, lane]]) => fit(id, lane)).map(([id, [name, lane]]) => ({ id, name, lane }));
 }
 
-// 花费先替它想一个：部件三十点进化点；其余是那条泳道在这个时代每轮基准产出的一倍半，与新枝同一个规矩。
+// 花费先替它想一个：部件三十点进化点；其余是那条泳道在这个时代每年基准产出的一倍半，与新枝同一个规矩。
 export function suggestCost(node, contract) {
     if (node.type === 'part') return 30;
     const era = contract?.eras?.find(item => item.id === node.era);

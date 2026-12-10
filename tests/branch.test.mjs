@@ -209,13 +209,13 @@ test('节点：三类各归各的地方', () => {
 });
 
 test('节点：研究量', () => {
-    assert.deepEqual(problems(pack([tech({ cost: 0 })])), ['节点「试用窑」：研究量要写 1 到 200,000 的整数（这个时代每轮的基准产出是 科研产出 400、文化 350、生产力 320）。']);
+    assert.deepEqual(problems(pack([tech({ cost: 0 })])), ['节点「试用窑」：研究量要写 1 到 200,000 的整数（这个时代每年的基准产出是 科研产出 400、文化 350、生产力 320）。']);
     for (const cost of [-5, 12.5, '300', 200001, null, undefined]) assert.equal(problems(pack([tech({ cost })])).length, 1, String(cost));
     assert.deepEqual(problems(pack([tech({ cost: 200000 })])), []);
     assert.deepEqual(problems(pack([part({ cost: 2001 })])), ['节点「试用鳍」：研究量要写 1 到 2,000 的整数（部件一般几十点进化点）。']);
     assert.deepEqual(problems(pack([part({ cost: 2000 })])), []);
     // 时代认不得时只按上限说。
-    assert.deepEqual(problems(pack([tech({ era: 'atlantis', lane: 'TECH', cost: 0 })])).filter(text => text.includes('研究量')), ['节点「试用窑」：研究量要写 1 到 200,000 的整数（这个时代每轮的基准产出是 —）。']);
+    assert.deepEqual(problems(pack([tech({ era: 'atlantis', lane: 'TECH', cost: 0 })])).filter(text => text.includes('研究量')), ['节点「试用窑」：研究量要写 1 到 200,000 的整数（这个时代每年的基准产出是 —）。']);
 });
 
 test('节点：前置的形状与去向', () => {

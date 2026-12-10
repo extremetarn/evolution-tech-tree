@@ -396,10 +396,10 @@ export function createEditor({ main, kit }) {
         redraw(`n${at}-era`);
     }
 
-    // 花费的提示：照那个时代每轮的基准产出。
+    // 花费的提示：照那个时代每年的基准产出。
     const costHint = (node, era) => (!era ? '先选时代。'
         : node.type === 'part' ? `部件一般几十点进化点，至多 ${LIMITS.partCost}。`
-            : `这个时代每轮的基准产出是 ${Object.entries(era.baseline ?? {}).map(([item, value]) => `${item} ${value}`).join('、') || '—'}，照着它定。`);
+            : `这个时代每年的基准产出是 ${Object.entries(era.baseline ?? {}).map(([item, value]) => `${item} ${value}`).join('、') || '—'}，照着它定。`);
 
     function nodeCard(at, node) {
         const key = part => `n${at}-${part}`;

@@ -53,7 +53,7 @@ test('停滞：连续三轮压在门槛下，时代停住，出路冻结，研�
     assert.equal(moving.文明.状态, '停滞');
     assert.equal(moving.科研.在研.seam_language.进度, 875, '停住之后这一轮只走了一半');
     assert.deepEqual(moving.文明.出路, [], '门槛冻着，出路亮不起来');
-    assert.ok(moving.科研.上轮.事件.some(line => line.includes('时代停住了')));
+    assert.ok(moving.科研.上回.事件.some(line => line.includes('时代停住了')));
 });
 
 test('破局：推进力回到门槛以上，再来一件由头，时代重新往前走', () => {
@@ -74,7 +74,7 @@ test('破局：推进力回到门槛以上，再来一件由头，时代重新�
     ready.文明.开放 = 50;
     const done = settle(index, ready);
     assert.equal(done.state.文明.状态, '前进');
-    assert.ok(done.state.科研.上轮.事件.some(line => line.includes('破局：一位女王推行的改革')));
+    assert.ok(done.state.科研.上回.事件.some(line => line.includes('破局：一位女王推行的改革')));
 });
 
 // ---------- 坠落与复兴 ----------
@@ -175,7 +175,7 @@ test('归零：废土里止不住跌的，坠深从废土翻成归零，复兴�
     const log = Object.values(moving.文明.末日志)[0];
     assert.equal(log.坠深, '归零');
     assert.equal(log.逆向工程, true, '带着遗存');
-    assert.ok(moving.科研.上轮.事件.some(line => line.includes('坠到了归零')));
+    assert.ok(moving.科研.上回.事件.some(line => line.includes('坠到了归零')));
 
     // 复兴：人口与稳定回来，也只回得到中世纪。
     const ready = structuredClone(moving);
@@ -221,7 +221,7 @@ test('造物：奇观编入之后要建，建成之前不加成，建成之后�
     st = round(st);
     assert.equal(st.文明.造物.金字塔.状态, '建成');
     assert.equal(st.文明.修正.文化, 10);
-    assert.ok(st.科研.上轮.完成.includes('金字塔'));
+    assert.ok(st.科研.上回.完成.includes('金字塔'));
 });
 
 test('造物：建筑与节日是风物，不兴土木；星海的巨构设计吃合金', () => {

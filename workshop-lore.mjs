@@ -17,7 +17,7 @@ export const WORKSHOP_FLAG = 'jinhuaWorkshop';
 const ORDER = { archive: 100, detail: 5 };
 const SCAN = { archive: 1, detail: 2 };
 const BUY = '购买，花进化点长出，即时生效';
-const RESEARCH = '研究，立项后每轮累计进度';
+const RESEARCH = '研究，立项后按年累计进度';
 // 外层的那对标签按泳道来，与树上同一条泳道的节点用同一对；长在种族身上的部件归血统线那一对。
 const ARCHIVE = {
     TECH: 'tech_archive', STEAM: 'punk_steam_archive', DIESEL: 'punk_diesel_archive', ATOMIC: 'punk_atomic_archive', CYBER: 'punk_cyber_archive',
