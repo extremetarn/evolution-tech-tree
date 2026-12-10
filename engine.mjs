@@ -301,6 +301,7 @@ export function indexCatalog(catalog, workshop = []) {
         acts: byKey(catalog.acts, 'id'),
         nodes, byId, byName, tiered,
         sides: new Map(Object.entries(plain(catalog.tables?.sides))),
+        tendency: plain(catalog.tables?.tendency),
         terms: byKey(catalog.vocabulary?.terms, 'name'),
         sproutTypes: (sprout.types ?? []).map(item => ({ ...item })),
         limits: { per_era: 12, per_game: 80, wither_rounds: 5, ...plain(sprout.limits) },
@@ -320,6 +321,10 @@ export function normalize(input) {
     };
     const { 文明, 种族, 科研 } = st;
     文明.时代倾向 = { ...plain(文明.时代倾向) };
+    // 显式文明倾向与形态：轴上的分数由 derive 重算，这里只把形状理顺，旧局的空白由 derive 补齐。
+    文明.倾向 = Object.fromEntries(Object.entries(plain(文明.倾向)).map(([axis, value]) => [axis, num(value)]));
+    const form = plain(文明.形态);
+    文明.形态 = { 类型: str(form.类型), 底色: str(form.底色), 定于: str(form.定于) };
     文明.资源 = { ...plain(文明.资源) };
     文明.修正 = { ...plain(文明.修正) };
     // 设计是个独立的模块，由插件写进来，这里只认：写得不成样子的不收，不让一件坏设计挡住整局。
@@ -384,6 +389,110 @@ function masteredIds(st) {
     return ids;
 }
 
+// ---------- 文明倾向 ----------
+// 五条轴由已掌握重算，不做累加：同一局重算多少次都一样，失传、跨幕、开局换时代都不必另记一笔。
+// 进星海那一刻判一次形态：类型与判定处从此不动，底色跟着尚武走。判据与数值都在 tables.tendency 里。
+const clampTo = (value, limit) => Math.max(-limit, Math.min(limit, value));
+// 判过形态之后才有类型的地方：星际，以及照样走星海的破碎星海。
+const STAR_FORMS = ['interstellar', 'shattered_stars'];
+
+function tendencyOf(index, st) {
+    const table = index.tendency;
+    if (!table?.axes?.length) return {};
+    const score = Object.fromEntries(table.axes.map(axis => [axis.id, 0]));
+    const add = row => {
+        for (const [axis, value] of Object.entries(plain(row))) if (axis in score) score[axis] += num(value);
+    };
+    for (const id of masteredIds(st)) add(table.values?.[id]);
+    add(table.environments?.[str(st.种族.起源环境)]);
+    add(table.diets?.[str(st.种族.食性)]);
+    add(table.focuses?.[str(st.文明.起始侧重)]);
+    // 行为卡（绿、蓝、红三次结算）将来接在这里：一张卡的颜色换成一条轴。
+    for (const color of Object.values(plain(st.文明.行为卡))) add(table.cards?.[str(color)]);
+    const limit = num(table.clamp, 100);
+    for (const axis of Object.keys(score)) score[axis] = clampTo(Math.round(score[axis]), limit);
+    return score;
+}
+
+// 一条门槛：gt、gte、lt、lte 四样，没写的不看。
+function meetsAxis(value, when) {
+    const row = plain(when);
+    if (!Object.keys(row).length) return true;
+    return (row.gte === undefined || value >= num(row.gte)) && (row.gt === undefined || value > num(row.gt))
+        && (row.lte === undefined || value <= num(row.lte)) && (row.lt === undefined || value < num(row.lt));
+}
+
+// 形态的证据：取过其中一件节点，或者社会形态本身就说明了它（财阀之于企业）。
+function formEvidence(index, st, item) {
+    const mastered = masteredIds(st);
+    if ((item.evidence ?? []).some(id => mastered.has(id))) return true;
+    return (item.social ?? []).includes(str(st.文明.社会形态));
+}
+
+// 判定：主轴与证据都成立的那几型里，取主轴分数最高的一型；差不到 5 分的按 order 定先后。
+// 一型都不成立就是定居：没有哪条轴够得上做一个形态。
+function judgeForm(index, st, score) {
+    const ranked = (index.tendency?.types ?? [])
+        .filter(item => Object.keys(plain(item.require)).length
+            && Object.entries(plain(item.require)).every(([axis, when]) => meetsAxis(num(score[axis]), when))
+            && formEvidence(index, st, item))
+        .map(item => ({ item, value: Math.abs(num(score[item.axis])) }))
+        .sort((first, second) => second.value - first.value);
+    if (!ranked.length) return null;
+    const near = ranked.filter(entry => ranked[0].value - entry.value < 5);
+    return near.reduce((best, entry) => (num(entry.item.order) < num(best.item.order) ? entry : best)).item;
+}
+
+// 底色：尚武够高是军国，够低是平和，都不够就没有底色。
+function colorOf(index, score) {
+    let name = '';
+    for (const [label, when] of Object.entries(plain(index.tendency?.colors))) {
+        const [axis, bound] = Object.entries(plain(when))[0] ?? [];
+        if (!axis) continue;
+        if (num(bound) >= 0 ? num(score[axis]) >= num(bound) : num(score[axis]) <= num(bound)) name = label;
+    }
+    return name;
+}
+
+function formOf(index, st, era, score) {
+    const fixed = str(st.文明.形态?.类型);
+    if (fixed) return { 类型: fixed, 底色: colorOf(index, score), 定于: str(st.文明.形态?.定于) };
+    const before = { 类型: '', 底色: '', 定于: '' };
+    if (!era || !STAR_FORMS.includes(era.id)) return before;
+    const settled = (index.tendency?.types ?? []).find(item => !Object.keys(plain(item.require)).length);
+    const chosen = judgeForm(index, st, score) ?? settled;
+    if (!chosen) return before;
+    return { 类型: str(chosen.name), 底色: colorOf(index, score), 定于: str(era.name) };
+}
+
+// 一型独占的节点族：形态没定之前不拦；定了之后，别型的那几族就研究不了（与插件的文明类型限制同一件事）。
+function formAllows(index, st, node) {
+    const types = index.tendency?.types ?? [];
+    const own = types.find(item => item.name === str(st.文明.形态?.类型));
+    if (!own) return true;
+    const gated = types.find(item => (item.gates ?? []).includes(node.id));
+    return !gated || gated === own;
+}
+
+// 飞升路线上的倾向门槛：星海天罚这一路要尚武够高才点得出来。
+export function tendencyGateOf(index, id) {
+    return { ...plain(index.tendency?.ascension?.[id]) };
+}
+
+// 照此刻的倾向与证据，进星海会判成哪一型；一型都不成立就是定居。常驻里的“气质”一行用它。
+export function predictedForm(index, st) {
+    if (!index.tendency?.axes?.length) return '';
+    const chosen = judgeForm(index, st, tendencyOf(index, st));
+    if (chosen) return str(chosen.name);
+    const settled = (index.tendency.types ?? []).find(item => !Object.keys(plain(item.require)).length);
+    return str(settled?.name);
+}
+
+export function ascensionOpen(index, st, id) {
+    const needs = plain(index.tendency?.ascension?.[id]);
+    return Object.entries(needs).every(([axis, bound]) => num(st.文明?.倾向?.[axis]) >= num(bound));
+}
+
 // 一件东西属不属于这个时代能研究的范围：泳道在科技范围里，所属时代是当前时代，或来路上走过、继承来的主流时代。
 // 废土时代里只认九个废土时代共用的那一批。
 function inScope(index, st, era, node) {
@@ -445,7 +554,7 @@ function researchable(index, st, era, mastered) {
     const busy = busyLanes(index, st, era);
     return index.nodes.filter(node => node.mode === 'research' && !node.conditions.length && !mastered.has(node.id)
         && !(node.id in st.科研.在研) && !busy.has(node.field) && inScope(index, st, era, node)
-        && !unmet(node, mastered).length && tierOpen(index, node, era, mastered))
+        && !unmet(node, mastered).length && tierOpen(index, node, era, mastered) && formAllows(index, st, node))
         .sort((first, second) => first.cost - second.cost || first.position - second.position);
 }
 
@@ -796,6 +905,12 @@ function derive(index, st, era) {
         }
     }
     st.文明.修正 = bonus;
+    // 文明倾向：同样由已掌握重算；进星海那一刻判一次形态，判过之后类型不再改。
+    if (index.tendency?.axes?.length) {
+        const score = tendencyOf(index, st);
+        st.文明.倾向 = score;
+        st.文明.形态 = formOf(index, st, era, score);
+    }
     const meters = new Set(Object.values(index.catalog.lanes ?? {}).map(lane => lane.meter));
     st.文明.资源 = Object.fromEntries(Object.entries(era?.baseline ?? {}).filter(([name]) => meters.has(name)).map(([name, base]) => {
         const term = RESOURCE_TERMS[name] ?? name;

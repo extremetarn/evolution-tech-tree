@@ -44,7 +44,7 @@ test('契约：从卡内目录与全树摘出对外承诺的形状', () => {
     assert.equal(contract.format, CONTRACT_FORMAT);
     assert.equal(contract.schema, 1);
     assert.equal(contract.build, catalog.build);
-    assert.equal(Object.keys(contract.nodes).length, 987);
+    assert.equal(Object.keys(contract.nodes).length, 992);
     assert.equal(contract.evolution.length, 57);
     assert.deepEqual(contract.subtypes, ['哲学发展', '学派', '制度', '艺术', '信仰', '节庆']);
     assert.equal(contract.terms.length, 23);

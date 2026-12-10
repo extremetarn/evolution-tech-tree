@@ -382,11 +382,11 @@ test('称号：开局没有，叙事给的与玩家要的才成立，拒斥过�
 test('开局基线：部落及之后的主流时代，此前各个时代的节点都算掌握', () => {
     const kept = era => open({ era }).state.科研.$已掌握;
     assert.deepEqual(['tribal', 'settled', 'classical', 'medieval', 'renaissance', 'industrial', 'modern', 'atomic', 'information', 'future'].map(era => kept(era).length),
-        [0, 0, 22, 37, 52, 67, 82, 99, 112, 128]);
+        [0, 0, 22, 37, 52, 68, 84, 101, 114, 132]);
     // 星际连同启航的起步图；飞升是整棵写下来的树，只是歧路上的东西不算。
-    assert.equal(kept('launch').length, 140);
+    assert.equal(kept('launch').length, 144);
     assert.ok(kept('interstellar').includes('hyper_drive_1'));
-    assert.equal(kept('interstellar').length, 168);
+    assert.equal(kept('interstellar').length, 173);
     // 飞升是这一局的终点，不能从那里开局。
     assert.match(faults({ era: 'ascension' }).join('|'), /飞升是这一局的终点，不能从那里开局/);
 
@@ -420,14 +420,14 @@ test('开局基线：部落及之后的主流时代，此前各个时代的节�
 
 test('开局基线：歧路停在分岔处，社会形态是它自己的底色', () => {
     const punk = open({ era: 'steampunk', social: '共和', civ: { focus: '重商' } });
-    assert.equal(punk.state.科研.$已掌握.length, 82);
+    assert.equal(punk.state.科研.$已掌握.length, 84);
     assert.ok(!punk.state.科研.$已掌握.includes('tech_electricity'), '电力之前是蒸汽朋克');
     assert.ok(!punk.state.科研.$已掌握.includes('punk_difference_engine'), '歧路自己的东西要在这里研究');
     assert.ok(punk.state.科研.可立项.some(item => item.ID === 'punk_difference_engine'));
     assert.equal(punk.state.文明.社会形态, '君主帝国');
     assert.deepEqual(punk.state.科研.$来路.slice(-2), ['industrial', 'steampunk']);
     assert.deepEqual([punk.state.文明.人口, punk.state.文明.疆域, punk.state.文明.军力], [4000, 30, 45]);
-    assert.deepEqual(punk.state.文明.修正, { 人口增长: 5, 生产力: 15, 文化: 5, 食物: 10, 科研: 20, 谍报: 1, 经济指数: 10 });
+    assert.deepEqual(punk.state.文明.修正, { 人口增长: 5, 生产力: 15, 文化: 5, 食物: 15, 科研: 20, 谍报: 1, 经济指数: 15 });
     assert.deepEqual(punk.state.文明.资源, { 科研产出: 4020, 文化: 3570 });
     assert.equal(punk.state.文明.开放, 60);
 });
@@ -447,15 +447,15 @@ test('开局基线：废土按崩溃自的时代给，再分成照常可用、�
 
     // 歧路之后崩溃的：崩溃自的是那条歧路；机遇从来不在手上，谈不上失传。
     const rust = open({ era: 'rust_smoke' });
-    assert.deepEqual([rust.state.科研.$已掌握.length, rust.state.科研.$遗存.length, rust.state.科研.$失传.length], [80, 3, 3]);
+    assert.deepEqual([rust.state.科研.$已掌握.length, rust.state.科研.$遗存.length, rust.state.科研.$失传.length], [82, 3, 3]);
     assert.deepEqual(rust.state.科研.$失传, ['punk_difference_engine', 'punk_airship', 'punk_clockwork_servant']);
     assert.ok(!rust.state.科研.$失传.includes('opp_aether_ship'), '机遇从来不在手上，谈不上失传');
     assert.deepEqual(rust.state.科研.$来路.slice(-2), ['steampunk', 'rust_smoke']);
 
     const stars = open({ era: 'shattered_stars' });
-    assert.deepEqual([stars.state.科研.$已掌握.length, stars.state.科研.$遗存.length, stars.state.科研.$失传.length], [166, 3, 732]);
+    assert.deepEqual([stars.state.科研.$已掌握.length, stars.state.科研.$遗存.length, stars.state.科研.$失传.length], [171, 3, 732]);
     // 三项研究都在的废土在星海那边：种族能力与侧重折成研究、矿物，不折成科研、生产力。
-    assert.deepEqual(stars.state.文明.修正, { 人口增长: 5, 生产力: 5, 文化: 5, 食物: 10, 研究: 30, 矿物: 10 });
+    assert.deepEqual(stars.state.文明.修正, { 人口增长: 5, 生产力: 10, 文化: 10, 食物: 15, 研究: 30, 矿物: 10, 凝聚力: 5, 经济指数: 5 });
     assert.deepEqual(stars.state.文明.资源, { 物理研究: 390, 社会研究: 390, 工程研究: 390 });
     assert.equal(stars.state.文明.人口, 20000);
     assert.deepEqual(stars.state.科研.$来路.slice(-2), ['interstellar', 'shattered_stars']);
@@ -463,9 +463,9 @@ test('开局基线：废土按崩溃自的时代给，再分成照常可用、�
     // 星海开局：侧重落在星海的词条上——重商给能量，崇文给凝聚力；睦邻与虔信的几点稳定照给。
     const sky = focus => open({ era: 'interstellar', civ: { focus } }).state.文明;
     assert.deepEqual([sky('重商').修正, sky('崇文').修正, sky('睦邻').修正], [
-        { 人口增长: 5, 生产力: 5, 文化: 5, 食物: 10, 研究: 20, 矿物: 10, 能量: 10 },
-        { 人口增长: 5, 生产力: 5, 文化: 5, 食物: 10, 研究: 20, 矿物: 10, 凝聚力: 10 },
-        { 人口增长: 5, 生产力: 5, 文化: 5, 食物: 10, 研究: 20, 矿物: 10 },
+        { 人口增长: 5, 生产力: 10, 文化: 10, 食物: 15, 研究: 20, 矿物: 10, 能量: 10, 凝聚力: 5, 经济指数: 5 },
+        { 人口增长: 5, 生产力: 10, 文化: 10, 食物: 15, 研究: 20, 矿物: 10, 凝聚力: 15, 经济指数: 5 },
+        { 人口增长: 5, 生产力: 10, 文化: 10, 食物: 15, 研究: 20, 矿物: 10, 凝聚力: 5, 经济指数: 5 },
     ]);
     // 稳定：60 起算，社交 5 点折 10，哲学给 3，睦邻再给 5。
     assert.deepEqual([sky('重商').开放, sky('睦邻').稳定, sky('重商').资源], [60, 78, { 物理研究: 960, 社会研究: 960, 工程研究: 960 }]);

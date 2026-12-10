@@ -2261,7 +2261,7 @@
         "基准花费 250。",
         "获取方式：研究，立项后每轮累计进度",
         "解锁：牧场（改良设施）、营地（改良设施）、坟墩（改良设施）、马（资源）",
-        "后继：箭术〔tech_archery〕。任选关系以后继节点的前置式为准。"
+        "后继：箭术〔tech_archery〕、共生契约〔tend_symbiosis〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "settled",
@@ -2858,7 +2858,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：商队旅馆（政策）、海运业（政策）、商人（单位）、印加路网（改良设施）",
         "提升：发现1个新大陆",
-        "后继：神秘主义〔civic_mysticism〕、帝国初期〔civic_early_empire〕。任选关系以后继节点的前置式为准。"
+        "后继：神秘主义〔civic_mysticism〕、帝国初期〔civic_early_empire〕、特许状〔tend_charter〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "settled",
@@ -2938,7 +2938,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：鼓舞（政策）、启示（政策）、神谕（奇观）、古树林（建筑）、保护区（区域）",
         "提升：建立万神殿",
-        "后继：神学〔civic_theology〕。任选关系以后继节点的前置式为准。"
+        "后继：神学〔civic_theology〕、共生契约〔tend_symbiosis〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "settled",
@@ -4513,7 +4513,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：银行（建筑）、大津巴布韦（奇观）、大巴扎（建筑）、镀金宝库（建筑）",
         "提升：拥有公会市政",
-        "后继：科学理论〔tech_scientific_theory〕。任选关系以后继节点的前置式为准。"
+        "后继：特许状〔tend_charter〕、科学理论〔tech_scientific_theory〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "renaissance",
@@ -5066,7 +5066,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：后勤（政策）、三角贸易（政策）、训练手册（政策）、贝伦塔（奇观）、私掠船（单位）、海猎犬（单位）、翼骑兵（单位）、大庄园（改良设施）",
         "提升：获得1个大商人",
-        "后继：殖民主义〔civic_colonialism〕、土木工程〔civic_civil_engineering〕。任选关系以后继节点的前置式为准。"
+        "后继：特许状〔tend_charter〕、殖民主义〔civic_colonialism〕、土木工程〔civic_civil_engineering〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "renaissance",
@@ -5124,6 +5124,49 @@
         "The Enlightenment",
         "CIVIC_THE_ENLIGHTENMENT"
       ]
+    },
+    {
+      "id": "tend_charter",
+      "name": "特许状",
+      "field": "CIVIC",
+      "tier": null,
+      "group": "",
+      "requires": [
+        [
+          {
+            "id": "tech_banking"
+          },
+          {
+            "id": "civic_mercantilism"
+          },
+          {
+            "id": "civic_foreign_trade"
+          }
+        ]
+      ],
+      "tierGate": null,
+      "requirements": [],
+      "note": "",
+      "output": "",
+      "summary": "把治理与经营一起写进一纸文书：谁能做什么、抽几成、亏了谁担，落笔为凭。",
+      "details": [
+        "释义：把治理与经营一起写进一纸文书：谁能做什么、抽几成、亏了谁担，落笔为凭。",
+        "市政 · 文艺复兴 · 倾向锚点。",
+        "任选其一：（银行业 或 重商主义 或 对外贸易）。",
+        "基准花费 7,200。",
+        "获取方式：研究，立项后每轮累计进度",
+        "解锁：东印度式的特许公司、国债与承兑；文明倾向：商贸 +18。星海里的疆域此后按契约与股份来算",
+        "效果：经济指数+5%"
+      ],
+      "derivedFrom": null,
+      "era": "renaissance",
+      "mode": "research",
+      "origin": "original",
+      "role": "anchor",
+      "effects": {
+        "经济指数": 5
+      },
+      "unlock": "东印度式的特许公司、国债与承兑；文明倾向：商贸 +18。星海里的疆域此后按契约与股份来算"
     },
     {
       "id": "tech_ballistics",
@@ -5658,7 +5701,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：动物园（建筑）、艾尔米塔什博物馆（奇观）、摩天轮（建筑）、水族馆（建筑）、温泉浴场（建筑）、水上乐园（区域）、科帕卡瓦纳（区域）、考古学家（单位）、历史古迹（资源）",
         "提升：建造1座考古博物馆",
-        "后继：保护地球〔civic_conservation〕、大众媒体〔civic_mass_media〕。任选关系以后继节点的前置式为准。"
+        "后继：共生契约〔tend_symbiosis〕、保护地球〔civic_conservation〕、大众媒体〔civic_mass_media〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "industrial",
@@ -5671,6 +5714,49 @@
         "Natural History",
         "CIVIC_NATURAL_HISTORY"
       ]
+    },
+    {
+      "id": "tend_symbiosis",
+      "name": "共生契约",
+      "field": "CIVIC",
+      "tier": null,
+      "group": "",
+      "requires": [
+        [
+          {
+            "id": "civic_mysticism"
+          },
+          {
+            "id": "civic_natural_history"
+          },
+          {
+            "id": "tech_animal_husbandry"
+          }
+        ]
+      ],
+      "tierGate": null,
+      "requirements": [],
+      "note": "",
+      "output": "",
+      "summary": "不再把人当成自然之外的东西：林场按百年轮伐，河流留出泛洪的地，牲畜与野兽各有各的路。",
+      "details": [
+        "释义：不再把人当成自然之外的东西：林场按百年轮伐，河流留出泛洪的地，牲畜与野兽各有各的路。",
+        "市政 · 工业 · 倾向锚点。",
+        "任选其一：（神秘主义 或 自然历史 或 畜牧业）。",
+        "基准花费 11,500。",
+        "获取方式：研究，立项后每轮累计进度",
+        "解锁：保留地、轮作与共管的山林；文明倾向：血肉 +18、集体 +6。星海里那颗有生命的星认得自己的子民",
+        "效果：食物+5%"
+      ],
+      "derivedFrom": null,
+      "era": "industrial",
+      "mode": "research",
+      "origin": "original",
+      "role": "anchor",
+      "effects": {
+        "食物": 5
+      },
+      "unlock": "保留地、轮作与共管的山林；文明倾向：血肉 +18、集体 +6。星海里那颗有生命的星认得自己的子民"
     },
     {
       "id": "civic_scorched_earth",
@@ -7095,7 +7181,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：宇航中心（区域）、导弹发射井（改良设施）、发射地球卫星（奇观）",
         "提升：通过大科学家或间谍提升",
-        "后继：喷气背包〔punk_jetpack〕、核脉冲火箭〔punk_nuclear_pulse_rocket〕、制导系统〔tech_guidance_systems〕、卫星〔tech_satellites〕。任选关系以后继节点的前置式为准。"
+        "后继：喷气背包〔punk_jetpack〕、核脉冲火箭〔punk_nuclear_pulse_rocket〕、制导系统〔tech_guidance_systems〕、卫星〔tech_satellites〕、星舰伦理〔tend_starship〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "atomic",
@@ -7428,7 +7514,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：卫星广播（政策）、一体化空间机构（政策）、音乐审查制度（政策）",
         "提升：建造1个宇航中心区",
-        "后继：全球化〔civic_globalization〕、社交媒体〔civic_social_media〕、必要性远征〔civic_exodus_imperative〕。任选关系以后继节点的前置式为准。"
+        "后继：全球化〔civic_globalization〕、社交媒体〔civic_social_media〕、必要性远征〔civic_exodus_imperative〕、星舰伦理〔tend_starship〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "atomic",
@@ -7917,7 +8003,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：核潜艇（单位）",
         "提升：通过大科学家或间谍提升",
-        "后继：虚拟实境〔punk_vr〕、量子即时通信〔quantum_instant_communication〕。任选关系以后继节点的前置式为准。"
+        "后继：群体意识〔tend_collective〕、虚拟实境〔punk_vr〕、量子即时通信〔quantum_instant_communication〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "information",
@@ -7958,7 +8044,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：启动火星殖民（奇观）",
         "提升：建造1座铝矿",
-        "后继：智能材料〔tech_smart_materials〕。任选关系以后继节点的前置式为准。"
+        "后继：机械教条〔tend_mechanism〕、智能材料〔tech_smart_materials〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "information",
@@ -8053,7 +8139,7 @@
         "获取方式：研究，立项后每轮累计进度",
         "解锁：末日机甲（单位）",
         "提升：开启全球化市政",
-        "后继：义体〔punk_cyberware〕、控制论〔tech_cybernetics〕。任选关系以后继节点的前置式为准。"
+        "后继：机械教条〔tend_mechanism〕、义体〔punk_cyberware〕、控制论〔tech_cybernetics〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "information",
@@ -8067,6 +8153,46 @@
         "Robotics",
         "TECH_ROBOTICS"
       ]
+    },
+    {
+      "id": "tend_mechanism",
+      "name": "机械教条",
+      "field": "TECH",
+      "tier": null,
+      "group": "",
+      "requires": [
+        [
+          {
+            "id": "tech_robotics"
+          },
+          {
+            "id": "tech_nanotechnology"
+          }
+        ]
+      ],
+      "tierGate": null,
+      "requirements": [],
+      "note": "",
+      "output": "",
+      "summary": "把“什么算人”写成可以检验的条文：可替换的部位、可复制的记忆、可归档的一生。",
+      "details": [
+        "释义：把“什么算人”写成可以检验的条文：可替换的部位、可复制的记忆、可归档的一生。",
+        "科技 · 信息 · 倾向锚点。",
+        "任选其一：（机器人技术 或 纳米技术）。",
+        "基准花费 22,000。",
+        "获取方式：研究，立项后每轮累计进度",
+        "解锁：义体登记、人格副本与维护法；文明倾向：造物 +18。星海里的机器之族从此可研究",
+        "效果：生产力+5%"
+      ],
+      "derivedFrom": null,
+      "era": "information",
+      "mode": "research",
+      "origin": "original",
+      "role": "anchor",
+      "effects": {
+        "生产力": 5
+      },
+      "unlock": "义体登记、人格副本与维护法；文明倾向：造物 +18。星海里的机器之族从此可研究"
     },
     {
       "id": "civic_environmentalism",
@@ -8319,7 +8445,8 @@
         "基准花费 30,000。",
         "获取方式：研究，立项后每轮累计进度",
         "解锁：合成专家统治（政策）",
-        "提升：研究科技“机器人技术”"
+        "提升：研究科技“机器人技术”",
+        "后继：群体意识〔tend_collective〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "information",
@@ -8374,6 +8501,46 @@
         "Near Future Governance",
         "CIVIC_NEAR_FUTURE_GOVERNANCE"
       ]
+    },
+    {
+      "id": "tend_collective",
+      "name": "群体意识",
+      "field": "CIVIC",
+      "tier": null,
+      "group": "",
+      "requires": [
+        [
+          {
+            "id": "civic_synthetic_technocracy"
+          },
+          {
+            "id": "tech_telecommunications"
+          }
+        ]
+      ],
+      "tierGate": null,
+      "requirements": [],
+      "note": "",
+      "output": "",
+      "summary": "把千万人的感知接进同一张网：一个人看见的，所有人都知道；一个人疼，全网都缩一下。",
+      "details": [
+        "释义：把千万人的感知接进同一张网：一个人看见的，所有人都知道；一个人疼，全网都缩一下。",
+        "市政 · 信息 · 倾向锚点。",
+        "任选其一：（最优化命令 或 远程通信）。",
+        "基准花费 33,000。",
+        "获取方式：研究，立项后每轮累计进度",
+        "解锁：共享感知、共识议事与群体记忆；文明倾向：集体 +18。星海里的突触之族从此可研究",
+        "效果：文化+5%"
+      ],
+      "derivedFrom": null,
+      "era": "information",
+      "mode": "research",
+      "origin": "original",
+      "role": "anchor",
+      "effects": {
+        "文化": 5
+      },
+      "unlock": "共享感知、共识议事与群体记忆；文明倾向：集体 +18。星海里的突触之族从此可研究"
     },
     {
       "id": "punk_cyberware",
@@ -8956,7 +9123,8 @@
         "前置：全球化、太空竞赛。",
         "基准花费 32,000。",
         "获取方式：研究，立项后每轮累计进度",
-        "解锁：航天承包商（政策）、太空旅游（政策）"
+        "解锁：航天承包商（政策）、太空旅游（政策）",
+        "后继：星舰伦理〔tend_starship〕。任选关系以后继节点的前置式为准。"
       ],
       "derivedFrom": null,
       "era": "future",
@@ -9343,6 +9511,49 @@
       "aliases": [
         "行星政府"
       ]
+    },
+    {
+      "id": "tend_starship",
+      "name": "星舰伦理",
+      "field": "S",
+      "tier": 0,
+      "group": "",
+      "requires": [
+        [
+          {
+            "id": "civic_exodus_imperative"
+          },
+          {
+            "id": "tech_rocketry"
+          },
+          {
+            "id": "civic_space_race"
+          }
+        ]
+      ],
+      "tierGate": null,
+      "requirements": [],
+      "note": "",
+      "output": "",
+      "summary": "把一艘船当成一个国家来立规矩：船上的孩子算哪国人，航程里谁说了算，到岸之后还回不回头。",
+      "details": [
+        "释义：把一艘船当成一个国家来立规矩：船上的孩子算哪国人，航程里谁说了算，到岸之后还回不回头。",
+        "社会学 · 启航 · T0 · 倾向锚点。",
+        "任选其一：（必要性远征 或 火箭研究 或 太空竞赛）。",
+        "基准花费 1,000。",
+        "获取方式：研究，立项后每轮累计进度",
+        "解锁：船籍、舱段议会与世代继承；文明倾向：迁徙 +18。星海里的方舟之族从此可研究",
+        "效果：凝聚力+5%"
+      ],
+      "derivedFrom": null,
+      "era": "launch",
+      "mode": "research",
+      "origin": "original",
+      "role": "anchor",
+      "effects": {
+        "凝聚力": 5
+      },
+      "unlock": "船籍、舱段议会与世代继承；文明倾向：迁徙 +18。星海里的方舟之族从此可研究"
     },
     {
       "id": "planetary_unification",
@@ -37913,6 +38124,629 @@
           "tech_lasers"
         ]
       }
+    },
+    "tendency": {
+      "schema": 1,
+      "note": "文明倾向：五条双极轴、六种形态。数值按已掌握的节点重算，不做累加；节点上的数值写在 values 里，开局与成长里不是节点的几样写在 environments、diets、focuses、cards 里。",
+      "axes": [
+        {
+          "id": "集体",
+          "far": "个体",
+          "lead": "一份意识分给许多身体，还是一个人一个身子"
+        },
+        {
+          "id": "迁徙",
+          "far": "定居",
+          "lead": "家当带着走、星球只是驿站，还是扎根一颗星"
+        },
+        {
+          "id": "造物",
+          "far": "血肉",
+          "lead": "身体可以换、可以造，还是身体是根本"
+        },
+        {
+          "id": "商贸",
+          "far": "自给",
+          "lead": "一切可交易，还是自己造一切、不欠外人"
+        },
+        {
+          "id": "尚武",
+          "far": "平和",
+          "lead": "以力服人，还是以理、以利服人（只定底色，不单立一型）"
+        }
+      ],
+      "clamp": 100,
+      "values": {
+        "seam_language": {
+          "集体": 8
+        },
+        "tech_sailing": {
+          "迁徙": 10
+        },
+        "civic_mysticism": {
+          "造物": -12
+        },
+        "civic_code_of_laws": {
+          "集体": 12
+        },
+        "civic_foreign_trade": {
+          "商贸": 12
+        },
+        "civic_military_tradition": {
+          "尚武": 12
+        },
+        "tech_currency": {
+          "商贸": 12
+        },
+        "tech_mathematics": {
+          "造物": 10
+        },
+        "civic_theology": {
+          "集体": 10,
+          "造物": -8
+        },
+        "civic_political_philosophy": {
+          "集体": -10
+        },
+        "civic_recorded_history": {
+          "集体": 10
+        },
+        "civic_drama_poetry": {
+          "尚武": -8
+        },
+        "civic_games_recreation": {
+          "尚武": -6
+        },
+        "civic_diplomatic_service": {
+          "尚武": -6
+        },
+        "civic_the_enlightenment": {
+          "尚武": -6
+        },
+        "civic_feudalism": {
+          "商贸": -10,
+          "尚武": 6
+        },
+        "civic_guilds": {
+          "商贸": 10
+        },
+        "civic_medieval_faires": {
+          "商贸": 12
+        },
+        "civic_mercenaries": {
+          "尚武": 10
+        },
+        "civic_opera_ballet": {
+          "尚武": -6
+        },
+        "opp_starfall": {
+          "迁徙": 10
+        },
+        "civic_exploration": {
+          "迁徙": 12
+        },
+        "tech_astronomy": {
+          "迁徙": 8
+        },
+        "tech_printing": {
+          "集体": 10
+        },
+        "civic_humanism": {
+          "集体": -12
+        },
+        "tech_banking": {
+          "商贸": 15
+        },
+        "civic_mercantilism": {
+          "商贸": 15
+        },
+        "tend_charter": {
+          "商贸": 18
+        },
+        "tech_industrialization": {
+          "造物": 15
+        },
+        "civic_natural_history": {
+          "造物": -12
+        },
+        "civic_colonialism": {
+          "迁徙": 12,
+          "尚武": 6
+        },
+        "civic_nationalism": {
+          "集体": 12
+        },
+        "tech_economics": {
+          "商贸": 12
+        },
+        "tend_symbiosis": {
+          "造物": -18,
+          "集体": 6
+        },
+        "punk_difference_engine": {
+          "造物": 10
+        },
+        "punk_airship": {
+          "迁徙": 10
+        },
+        "punk_clockwork_servant": {
+          "造物": 12
+        },
+        "opp_aether_ship": {
+          "迁徙": 15
+        },
+        "tech_combustion": {
+          "迁徙": 10
+        },
+        "civic_conservation": {
+          "造物": -12
+        },
+        "civic_environmentalism": {
+          "尚武": -6
+        },
+        "civic_mass_media": {
+          "集体": 12
+        },
+        "civic_capitalism": {
+          "商贸": 15
+        },
+        "civic_totalitarianism": {
+          "集体": 15
+        },
+        "punk_assembly_line": {
+          "造物": 12
+        },
+        "punk_armored_train": {
+          "尚武": 10
+        },
+        "punk_broadcast_propaganda": {
+          "集体": 12
+        },
+        "tech_rocketry": {
+          "迁徙": 12
+        },
+        "tech_computers": {
+          "造物": 12
+        },
+        "civic_cold_war": {
+          "尚武": 12
+        },
+        "civic_space_race": {
+          "迁徙": 15
+        },
+        "punk_robot_butler": {
+          "造物": 10
+        },
+        "punk_nuclear_pulse_rocket": {
+          "迁徙": 10
+        },
+        "opp_pulse_starship": {
+          "迁徙": 15
+        },
+        "tech_robotics": {
+          "造物": 15
+        },
+        "tech_nanotechnology": {
+          "造物": 12
+        },
+        "civic_globalization": {
+          "商贸": 12
+        },
+        "civic_digital_democracy": {
+          "集体": -12
+        },
+        "tend_collective": {
+          "集体": 18
+        },
+        "tend_mechanism": {
+          "造物": 18
+        },
+        "punk_cyberware": {
+          "造物": 15
+        },
+        "punk_vr": {
+          "造物": 10
+        },
+        "punk_brain_network": {
+          "集体": 15
+        },
+        "punk_megacorp_law": {
+          "商贸": 15
+        },
+        "opp_corporate_starport": {
+          "商贸": 15
+        },
+        "tech_cybernetics": {
+          "造物": 15
+        },
+        "tech_advanced_ai": {
+          "造物": 15
+        },
+        "civic_exodus_imperative": {
+          "迁徙": 15
+        },
+        "civic_cultural_hegemony": {
+          "尚武": -6
+        },
+        "civic_smart_power_doctrine": {
+          "尚武": -8
+        },
+        "space_elevator": {
+          "造物": 10
+        },
+        "planetary_government": {
+          "集体": 15
+        },
+        "hyper_drive_1": {
+          "迁徙": 15
+        },
+        "tend_starship": {
+          "迁徙": 18
+        },
+        "hive_node": {
+          "集体": 20
+        },
+        "wilderness_node": {
+          "造物": -20
+        },
+        "arkship_construction": {
+          "迁徙": 20
+        },
+        "bio_mind_1": {
+          "集体": 4
+        },
+        "bio_mind_2": {
+          "集体": 4
+        },
+        "bio_mind_3": {
+          "集体": 4
+        },
+        "bio_voice_1": {
+          "商贸": 4
+        },
+        "bio_voice_2": {
+          "商贸": 4
+        },
+        "bio_voice_3": {
+          "商贸": 4
+        },
+        "bio_wing_1": {
+          "迁徙": 4
+        },
+        "bio_wing_2": {
+          "迁徙": 4
+        },
+        "bio_wing_3": {
+          "迁徙": 4
+        },
+        "bio_leg_1": {
+          "迁徙": 4
+        },
+        "bio_leg_2": {
+          "迁徙": 4
+        },
+        "bio_leg_3": {
+          "迁徙": 4
+        },
+        "bio_claw_1": {
+          "尚武": 4
+        },
+        "bio_claw_2": {
+          "尚武": 4
+        },
+        "bio_claw_3": {
+          "尚武": 4
+        },
+        "bio_horn_1": {
+          "尚武": 4
+        },
+        "bio_horn_2": {
+          "尚武": 4
+        },
+        "bio_horn_3": {
+          "尚武": 4
+        },
+        "bio_skin_1": {
+          "造物": 4
+        },
+        "bio_skin_2": {
+          "造物": 4
+        },
+        "bio_skin_3": {
+          "造物": 4
+        },
+        "bio_metab_1": {
+          "商贸": -4
+        },
+        "bio_metab_2": {
+          "商贸": -4
+        },
+        "bio_metab_3": {
+          "商贸": -4
+        },
+        "bio_tail_1": {
+          "集体": 2
+        },
+        "bio_tail_2": {
+          "集体": 2
+        },
+        "bio_tail_3": {
+          "集体": 2
+        },
+        "bio_web_1": {
+          "迁徙": 2
+        },
+        "bio_web_2": {
+          "迁徙": 2
+        },
+        "bio_web_3": {
+          "迁徙": 2
+        },
+        "bio_adapt_arboreal": {
+          "造物": -4
+        },
+        "bio_adapt_echo": {
+          "集体": 4
+        },
+        "bio_adapt_gill": {
+          "造物": -4
+        },
+        "bio_adapt_homing": {
+          "迁徙": 4
+        },
+        "bio_adapt_plumage": {
+          "商贸": 4
+        },
+        "bio_adapt_regen": {
+          "造物": -4
+        },
+        "bio_adapt_runner": {
+          "迁徙": 4
+        },
+        "bio_adapt_altitude": {
+          "商贸": -4
+        },
+        "bio_adapt_drought": {
+          "商贸": -4
+        },
+        "bio_adapt_heat": {
+          "尚武": 4
+        },
+        "bio_adapt_molt": {
+          "商贸": -4
+        }
+      },
+      "environments": {
+        "暖海礁域": {
+          "造物": -6,
+          "商贸": 4
+        },
+        "海岛群礁": {
+          "迁徙": 6,
+          "商贸": 6
+        },
+        "温带森林": {
+          "造物": -6,
+          "商贸": -4
+        },
+        "热带雨林": {
+          "造物": -6,
+          "集体": 4
+        },
+        "温带草原": {
+          "迁徙": 6,
+          "尚武": 4
+        },
+        "荒漠": {
+          "商贸": -6,
+          "尚武": 4
+        },
+        "苔原冰原": {
+          "集体": 6,
+          "商贸": -4
+        },
+        "高山峡谷": {
+          "迁徙": 4,
+          "尚武": 6
+        },
+        "地底洞窟": {
+          "集体": 6,
+          "造物": 6
+        },
+        "湿地雾泽": {
+          "造物": -6,
+          "集体": 4
+        },
+        "火山地热": {
+          "造物": 6,
+          "尚武": 6
+        }
+      },
+      "diets": {
+        "草食": {
+          "造物": -4
+        },
+        "肉食": {
+          "尚武": 4
+        },
+        "杂食": {}
+      },
+      "focuses": {
+        "尚武": {
+          "尚武": 8
+        },
+        "重商": {
+          "商贸": 8
+        },
+        "崇文": {
+          "集体": 8
+        },
+        "求真": {
+          "造物": 8
+        },
+        "虔信": {
+          "造物": -8
+        },
+        "睦邻": {
+          "尚武": -8
+        }
+      },
+      "cards": {
+        "绿": {
+          "集体": 6
+        },
+        "蓝": {
+          "造物": 6
+        },
+        "红": {
+          "尚武": 6
+        }
+      },
+      "types": [
+        {
+          "name": "蜂群",
+          "plugin": "hive",
+          "order": 3,
+          "axis": "集体",
+          "require": {
+            "集体": {
+              "gte": 60
+            },
+            "造物": {
+              "gt": -20
+            }
+          },
+          "evidence": [
+            "tend_collective",
+            "punk_brain_network",
+            "bio_mind_3"
+          ],
+          "gates": [
+            "hive_node",
+            "hive_cluster",
+            "hive_confluence"
+          ],
+          "form": "一份意识分给许多身体：个体的“我”是同一个“我们”的一节。"
+        },
+        {
+          "name": "荒野",
+          "plugin": "wilderness",
+          "order": 4,
+          "axis": "造物",
+          "require": {
+            "造物": {
+              "lte": -20
+            },
+            "集体": {
+              "gte": 50
+            }
+          },
+          "evidence": [
+            "tend_symbiosis",
+            "civic_natural_history",
+            "civic_conservation"
+          ],
+          "gates": [
+            "wilderness_node",
+            "wilderness_cluster",
+            "wilderness_confluence",
+            "wilderness_terraform"
+          ],
+          "form": "一份意识长在一颗行星的生态里：整颗星是一具身体，城市是它的器官。"
+        },
+        {
+          "name": "游牧",
+          "plugin": "nomad",
+          "order": 2,
+          "axis": "迁徙",
+          "require": {
+            "迁徙": {
+              "gte": 60
+            }
+          },
+          "evidence": [
+            "tend_starship",
+            "civic_exodus_imperative",
+            "opp_starfall",
+            "opp_aether_ship",
+            "opp_pulse_starship"
+          ],
+          "gates": [
+            "arkship_construction",
+            "arkship_tier_2",
+            "arkship_tier_3",
+            "arkship_exodus_jump",
+            "arkship_stellar_igniter",
+            "arkship_system_scanner",
+            "arkship_planetary_refinery"
+          ],
+          "form": "家当带着走：方舟是国土，星球只是驿站与猎场。"
+        },
+        {
+          "name": "企业",
+          "plugin": "corporate",
+          "order": 5,
+          "axis": "商贸",
+          "require": {
+            "商贸": {
+              "gte": 60
+            }
+          },
+          "evidence": [
+            "tend_charter",
+            "punk_megacorp_law"
+          ],
+          "gates": [],
+          "social": [
+            "财阀"
+          ],
+          "form": "一切可交易：疆域是资产负债表上的一行，公民是股东。"
+        },
+        {
+          "name": "机械",
+          "plugin": "machine",
+          "order": 1,
+          "axis": "造物",
+          "require": {
+            "造物": {
+              "gte": 60
+            }
+          },
+          "evidence": [
+            "tend_mechanism",
+            "punk_cyberware",
+            "tech_cybernetics",
+            "tech_advanced_ai"
+          ],
+          "gates": [
+            "robomodding_m"
+          ],
+          "form": "身体可以换、可以造：人口是生产线上的成品，个体可以复制与归档。"
+        },
+        {
+          "name": "定居",
+          "plugin": "regular",
+          "order": 6,
+          "axis": "",
+          "require": {},
+          "evidence": [],
+          "gates": [],
+          "form": "扎根一颗星：疆域就是文明，别人搬走它还得留下。"
+        }
+      ],
+      "colors": {
+        "军国": {
+          "尚武": 40
+        },
+        "平和": {
+          "尚武": -40
+        }
+      },
+      "ascension": {
+        "ap_become_the_crisis": {
+          "尚武": 60
+        }
+      }
     }
   },
   "ascension": [
@@ -38828,5 +39662,5 @@
   "externals": [
     "相应专用配适方案"
   ],
-  "catalogBuild": "ecf4adadbcc0"
+  "catalogBuild": "80a91df267ba"
 }

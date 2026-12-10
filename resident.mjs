@@ -6,10 +6,32 @@
 // 这一局装着的分支按名字触发的那些条目（档案与详解）不在常驻之列，见 workshop-lore.mjs；它的节点在「当前科研」里
 // 与树上原有的节点同一个写法，不另列。
 
-import { designsOf, resolve } from './engine.mjs';
+import { designsOf, predictedForm, resolve } from './engine.mjs';
 
 // 每一项至多列这么多件；多出的只列名字。
 const LIMIT = 12;
+const str = value => (typeof value === 'string' ? value : '');
+
+// 气质：五条轴里最打眼的两条，加上照这样下去会成什么形态。判过形态之后改写形态本身。
+// 倾向由脚本重算，叙事不写它；这里只是把它摆到叙事眼前，免得写到星海才发现文明变成了另一种东西。
+function bearingText(tree, index) {
+    const table = index.tendency;
+    if (!table?.axes?.length) return '';
+    const civ = tree.文明;
+    const form = civ.形态 ?? {};
+    if (str(form.类型)) {
+        const color = str(form.底色) ? `｜${form.底色}` : '';
+        return `形态：${form.类型}${color}（${str(form.定于) || '进星海'}时定的，此后不改）`;
+    }
+    const score = civ.倾向 ?? {};
+    const rows = table.axes.map(axis => {
+        const value = Number(score[axis.id]) || 0;
+        return { name: value >= 0 ? axis.id : str(axis.far), value: Math.abs(value) };
+    }).filter(row => row.value >= 20).sort((first, second) => second.value - first.value).slice(0, 2);
+    if (!rows.length) return '';
+    const form0 = predictedForm(index, tree);
+    return `气质：偏${rows.map(row => `${row.name} ${row.value}`).join('、')}（照这样下去，${form0 && form0 !== '定居' ? `进星海会是${form0}` : '进星海还是定居'}）`;
+}
 
 // 常驻项：名称就是条目的备注。
 export const RESIDENT = [
@@ -57,8 +79,7 @@ export function researchText(tree, index, details) {
 }
 
 // 这个种族长什么样、信什么、有哪些自己的东西。长成的新枝按类归：部件归身体，科技是独门技艺，思想里小类是节庆的归节日。
-export function identityText(tree, index) {
-    const race = tree.种族;
+export function identityText(tree, index) {    const race = tree.种族;
     const civ = tree.文明;
     const lines = ['【种族与文化】（这一局长出来的样子，随每一轮更新）'];
     lines.push([race.名称, race.起源环境, race.食性].filter(Boolean).join('｜') + (race.描述 ? `：${race.描述}` : ''));
@@ -68,6 +89,8 @@ export function identityText(tree, index) {
     if (traits.length) lines.push(`特性：${traits.join('，')}`);
     if (civ.哲学) lines.push(`哲学：${civ.哲学}`);
     if (civ.社会形态) lines.push(`社会形态：${civ.社会形态}`);
+    const bearing = bearingText(tree, index);
+    if (bearing) lines.push(bearing);
     const grown = Object.values(tree.科研.$新枝).filter(item => item.阶段 === '长成');
     const groups = [
         ['身体', grown.filter(item => item.类型 === '部件')],

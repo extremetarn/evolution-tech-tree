@@ -67,7 +67,7 @@ test('索引：工坊的行排在目录后面', () => {
     const rows = workshopRows(tree);
     assert.equal(rows.length, 4);
     const g = indexCatalog(catalog, rows);
-    assert.equal(g.nodes.length, 987 + 4);
+    assert.equal(g.nodes.length, 992 + 4);
     assert.equal(g.nodes.at(-1).id, WS.fin);
     const kiln = g.byId.get(WS.kiln);
     assert.equal(kiln.workshop, true);
@@ -93,15 +93,15 @@ test('索引：工坊的行排在目录后面', () => {
     assert.deepEqual(g.byId.get(WS.kiln2).requires, [[WS.kiln], ['tech_pottery']]);
     assert.equal(g.byName.get('第二座窑').id, WS.kiln2);
     // 目录里的东西不因为一支分支变样：编号撞上目录的工坊行不收，不是行的东西不收。
-    assert.equal(index.nodes.length, 987);
+    assert.equal(index.nodes.length, 992);
     assert.ok(index.nodes.every(node => !node.workshop));
     const stolen = rows[1].slice();
     stolen[0] = 'tech_pottery';
     const guarded = indexCatalog(catalog, [null, '不是一行', ['太短'], stolen, ...rows]);
-    assert.equal(guarded.nodes.length, 987 + 4);
+    assert.equal(guarded.nodes.length, 992 + 4);
     assert.equal(guarded.byId.get('tech_pottery').workshop, undefined);
     assert.equal(guarded.byId.get('tech_pottery').summary, undefined);
-    assert.equal(indexCatalog(catalog, '不是数组').nodes.length, 987);
+    assert.equal(indexCatalog(catalog, '不是数组').nodes.length, 992);
     assert.deepEqual(workshopRows(undefined), []);
     assert.deepEqual(workshopRows({}), []);
     assert.deepEqual(workshopRows({ 科研: { $工坊: '不是清单' } }), []);

@@ -42,8 +42,8 @@ const rejected = result => result.log.filter(line => line.level === 'reject').ma
 const done = state => state.科研.$已掌握;
 
 test('目录索引', () => {
-    assert.equal(index.nodes.length, 987);
-    assert.equal(index.byName.size, 987);
+    assert.equal(index.nodes.length, 992);
+    assert.equal(index.byName.size, 992);
     assert.equal(index.build, catalog.build);
     assert.equal(index.byId.get('tech_pottery').laneName, '科技');
     assert.equal(index.byId.get('seam_fire').effects.人口增长, 5);
