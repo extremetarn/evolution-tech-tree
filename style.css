@@ -4362,3 +4362,17 @@
 .jh-era-line span {
     color: var(--stt-text);
 }
+
+/* 窄屏：时代树与它的底子上下排，时代一块挨一块地横着走。 */
+@media (max-width: 760px) {
+    .jh-dialog .jh-tree {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .jh-era-side {
+        max-height: 45%;
+        border-left: 0;
+        border-top: 1px solid var(--stt-line);
+    }
+}
