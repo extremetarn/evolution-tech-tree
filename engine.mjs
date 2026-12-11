@@ -124,11 +124,12 @@ const dateOf = value => {
 };
 
 // 两个日子之间过去了多少年：年 + 月/12 + 日/365，只取正数。换历（年倒回去）算一年。
+// 留六位小数：一天是 0.00274 年，折成两位小数就成零了——那样一天一天走会被当成日子没动。
 function spanOf(before, now) {
     if (!before || !now) return BEAT;
     const years = (now.年 - before.年) + (now.月 - before.月) / 12 + (now.日 - before.日) / 365;
     if (years < 0) return BEAT;
-    return Math.round(years * 100) / 100;
+    return Math.round(years * 1e6) / 1e6;
 }
 
 // 写成一句话：一年以上说年，不到一年说月。
@@ -465,6 +466,10 @@ export function normalize(input) {
     科研.$岁 = Math.round(num(科研.$岁) * 10) / 10;
     科研.$停时 = num(科研.$停时);
     科研.$门槛 = num(科研.$门槛);
+    // 不足一点的零头：键是「研:节点ID」与「造:造物名」，取值在 0 与 1 之间。
+    科研.$零头 = Object.fromEntries(Object.entries(plain(科研.$零头))
+        .filter(([key, value]) => /^(研|造):\S+$/.test(key) && Number.isFinite(num(value)))
+        .slice(0, 64).map(([key, value]) => [key, Math.round(Math.min(1, Math.max(0, num(value))) * 1e6) / 1e6]));
     科研.$跃迁 = str(科研.$跃迁);
     科研.$新生 = str(科研.$新生);
     科研.$时代 = str(科研.$时代);
@@ -1114,13 +1119,16 @@ function boost(index, st, ref, note) {
 
 // 这一回过去了 step 年：在研的项目与在建的造物照每年产出累进度；这一回刚立项的从下一回算起。
 // 停滞的时代研究减速，造物照常。停滞多久数的也是年：连着几年抬不起头，时代才停住。
+//
+// 不足一点的零头记进 $零头（键是「研:节点ID」与「造:造物名」），下一回接着攒：
+// 一次跳过半个月与一天一天走半个月，加起来要一样多；每一回各自取整会把小步全抹掉。
 function advance(index, st, era, step) {
     const walk = walkOf(st, era);
     const gone = Math.max(0, num(step));
     // 废土里数的是另一笔账：推进力压到底还止不住，就不是停住，是坠到归零。
     const wasteland = era.kind === 'wasteland';
     const before = num(walk.停滞多久);
-    if (wasteland ? num(st.文明.推进力) <= ZEROING_PRESSURE : num(st.文明.推进力) < pressureGate(era)) walk.停滞多久 = before + gone;
+    if (wasteland ? num(st.文明.推进力) <= ZEROING_PRESSURE : num(st.文明.推进力) < pressureGate(era)) walk.停滞多久 = Math.round((before + gone) * 1e6) / 1e6;
     else walk.停滞多久 = 0;
     const crossed = before < STAGNATION_YEARS && num(walk.停滞多久) >= STAGNATION_YEARS;
     if (crossed && wasteland) {
@@ -1129,15 +1137,28 @@ function advance(index, st, era, step) {
         st.科研.上回.事件.push(`时代停住了${era.stagnation ? `：${era.stagnation}` : ''}。`);
     }
     const stalled = wasteland || num(walk.停滞多久) >= STAGNATION_YEARS;
+    // 攒够一点给一点，剩下的留到下一回。
+    const carry = (key, amount) => {
+        const total = num(st.科研.$零头[key]) + amount;
+        const whole = Math.floor(total + 1e-9);
+        st.科研.$零头[key] = Math.round((total - whole) * 1e6) / 1e6;
+        return whole;
+    };
     for (const [id, project] of Object.entries(st.科研.在研)) {
         if (project.新立) continue;
         const meter = index.catalog.lanes?.[laneOf(index, st, id, era)]?.meter;
-        project.进度 += Math.round(num(st.文明.资源[meter]) * gone * (stalled ? 0.5 : 1));
+        project.进度 += carry(`研:${id}`, num(st.文明.资源[meter]) * gone * (stalled ? 0.5 : 1));
     }
     const build = buildMeter(era);
-    for (const made of Object.values(st.文明.造物)) {
-        if (made.状态 === '在建') made.进度 += Math.round(num(st.文明.资源?.[build]) * gone);
+    for (const [name, made] of Object.entries(st.文明.造物)) {
+        if (made.状态 === '在建') made.进度 += carry(`造:${name}`, num(st.文明.资源?.[build]) * gone);
     }
+    // 零头跟着在研与在建走：做完的、停下的，不留。
+    const live = new Set([
+        ...Object.keys(st.科研.在研).map(id => `研:${id}`),
+        ...Object.entries(st.文明.造物).filter(([, made]) => made.状态 === '在建').map(([name]) => `造:${name}`),
+    ]);
+    for (const key of Object.keys(st.科研.$零头)) if (!live.has(key)) delete st.科研.$零头[key];
 }
 
 // 废土里止不住跌：这一局的坠深从废土改成归零，复兴的去处也跟着换（回到中世纪）。遗存照旧还在。
@@ -2214,10 +2235,10 @@ export function openingData(index) {
 
 // 引擎维护的路径：结算后与原值不同的，整项写回。
 export const OWNED = [
-    ['文明', '幕'], ['文明', '时代'], ['文明', '哲学'], ['文明', '修正'], ['文明', '资源'], ['文明', '出路'],
+    ['文明', '幕'], ['文明', '时代'], ['文明', '哲学'], ['文明', '修正'], ['文明', '资源'], ['文明', '出路'], ['文明', '造物'],
     ['科研', '在研'], ['科研', '上回'], ['科研', '可立项'], ['科研', '申报'], ['科研', '新芽'],
     ['科研', '$新枝'], ['科研', '$已掌握'], ['科研', '$遗存'], ['科研', '$失传'], ['科研', '$轮'], ['科研', '$时代'],
-    ['科研', '$门槛'], ['科研', '$跃迁'], ['科研', '$新生'], ['科研', '$来路'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
+    ['科研', '$门槛'], ['科研', '$跃迁'], ['科研', '$新生'], ['科研', '$来路'], ['科研', '$零头'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
 ];
 
 // 结算前后不同的那些路径：引擎维护的整项列出，叙事写的数值被夹回范围时也列出。

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { indexCatalog, openDirective, settle, spanText } from '../engine.mjs';
+import { diff, indexCatalog, openDirective, settle, spanText } from '../engine.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8'));
 const index = indexCatalog(catalog);
@@ -83,6 +83,46 @@ test('半年做半年的事：月与日在年下面折算', () => {
     assert.equal(progress(days), 216, '半个月再加十六点');
     const done = round(at(days, { 年: 3, 月: 1, 日: 1 }));
     assert.ok(done.科研.$已掌握.includes('tech_bronze_working'), '凑满八百就做完');
+});
+
+test('半个月一次跳过去：十四天按十四天算', () => {
+    const founded = founding();
+    const jumped = round(at(founded, { 年: 1, 月: 1, 日: 15 }));
+    assert.equal(progress(jumped), 15, '每年四百点，十四天是十五点');
+});
+
+test('同样的十四天一天一天走：加起来还是那十五点', () => {
+    let st = founding();
+    for (let day = 2; day <= 15; day += 1) st = round(at(st, { 年: 1, 月: 1, 日: day }));
+    assert.equal(progress(st), 15, '分十四次走与一次走完，结果要一样');
+});
+
+test('一天也走得动：停时归零，不再判「日子没往前走」', () => {
+    const founded = founding();
+    assert.equal(founded.科研.$停时, 1, '立项那一回与上一回同一天');
+    const next = round(at(founded, { 年: 1, 月: 1, 日: 2 }));
+    assert.equal(next.科研.$停时, 0);
+    assert.equal(progress(next), 1, '一天一点零九，攒出一个整点');
+});
+
+test('同一天仍然不动：停时照记，进度不动', () => {
+    const founded = founding();
+    const same = round(founded);
+    assert.equal(same.科研.$停时, 2);
+    assert.equal(progress(same), 0);
+});
+
+test('造物跨回合攒着：一天一天建不白建，进度写回变量', () => {
+    const designs = { aaaabbbbcccc: { 类: 'wonder', 名: '金字塔', 效: { 文化: 10 } } };
+    const first = round(world({ designs }));
+    assert.equal(first.文明.造物.金字塔.进度, 0, '编入的那一回先立起来');
+    const one = settle(index, at(structuredClone(first), { 年: 1, 月: 1, 日: 2 }), { round: true }).state;
+    assert.equal(one.文明.造物.金字塔.进度, 0, '一天不到一点，先攒着');
+    const two = settle(index, at(structuredClone(one), { 年: 1, 月: 1, 日: 3 }), { round: true }).state;
+    assert.equal(two.文明.造物.金字塔.进度, 1, '两天攒出一点');
+    const year = settle(index, at(structuredClone(two), { 年: 2, 月: 1, 日: 3 }), { round: true }).state;
+    assert.equal(year.文明.造物.金字塔.进度, 321, '再加一年三百二十');
+    assert.ok(diff(two, year).map(item => item.path.join('/')).includes('文明/造物'), '进度要写回变量');
 });
 
 test('同一场戏：日子没动，进度就停着', () => {
