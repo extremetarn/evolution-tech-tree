@@ -33,7 +33,8 @@ const STYLE = [
     },
     // 工坊分支挂上来的：桶形，底色偏蓝，和树上原有的节点、长出来的新枝分开；状态照旧由后面的规则上色。
     { selector: 'node.workshop', style: { shape: 'barrel', 'background-color': '#182a45' } },
-    { selector: 'node[status = "ready"]', style: { 'border-width': 2, 'border-color': 'data(accent)', color: '#f0f7ff' } },
+    // 可立项与可购买一个样子：亮边。排队的是暖色虚线（别的一样不缺，只差这条泳道空出来）。
+    { selector: 'node[status = "ready"], node[status = "buy"]', style: { 'border-width': 2, 'border-color': 'data(accent)', color: '#f0f7ff' } },
     { selector: 'node[status = "event"]', style: { 'border-width': 2, 'border-color': '#e3b8ff', 'border-style': 'dashed', color: '#eed9ff' } },
     { selector: 'node[status = "queued"]', style: { 'border-style': 'dashed', 'border-color': '#ffb36b', color: '#ffd9b0' } },
     {

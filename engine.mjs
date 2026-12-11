@@ -15,6 +15,9 @@
 //   并进来之后就是树上的节点：能立项、能研究、能当前置；与新枝一样是一等节点，同类的新芽能挂在它上面。
 //   只有时代原本的家底（出路的门槛）不把它算进去——出路照树上的规定亮。
 // - 设计器里做出来、编入这一局的设计也是个独立的模块（文明.$设计，见 designsOf）：奇观与巨构的加成每回并进文明层的修正，叙事写不进。
+// - 进化点是买部件用的一池（科研.进化点），由脚本攒、由脚本扣：日子往前走就攒，买下部件与留下部件的芽时花。
+//   树上的部件与工坊里的部件一个买法，买下的都是这个种族的种子。叙事只报这一回占了哪几样来由（科研.申报.进化）；
+//   买什么由玩家的指令定（【科研台·购买】），主干那一截叙事也可以代报（科研.申报.购买）。
 
 export const VERSION = '0.2.0';
 
@@ -42,6 +45,18 @@ const STAR_METERS = ['物理研究', '社会研究', '工程研究'];
 const RESOURCE_TERMS = { 科研产出: '科研', 物理研究: '研究', 社会研究: '研究', 工程研究: '研究' };
 // 往池子里投料就能推进的获取方式：研究花研究量，巨构花合金，两者都按每年产出累计。
 const BUILT_MODES = ['research', 'build'];
+// 进化点：买部件用的一池（科研.进化点）。初稿数值，联调时校准。
+export const EVOLUTION = {
+    // 一段岁月的底数，按幕取：生命萌芽与部落是演化的时候；废土里演化重开。文明与星海里物种定了型，不攒——
+    // 手上只有开局没用完的，与这两段里攒下的。
+    base: { germination: 50, prehistory: 50, wasteland: 50 },
+    // 来由：叙事报上来的四样，每样再加几点。
+    sources: { 进食: 10, 活下来: 15, 结群: 15, '迁到新的地形': 20 },
+    // 留下一颗部件的芽要几点。
+    sprout: 50,
+};
+// 这个时代是不是演化的时候：攒进化点，也报来由。
+const evolving = era => num(EVOLUTION.base[era?.act]) > 0;
 // 文明幕的食物不吃基线，按人头现算：每人每年百分之一份口粮。
 const FOOD_RATE = 0.01;
 // 史前幕留一颗芽要几份口粮。
@@ -61,6 +76,8 @@ const BUILD_YEARS = { wonder: 8, megastructure: 12 };
 const BUILD_METERS = { stars: '合金', civil: '生产力' };
 // 叙事没写年月日、或者换了历（年倒回去）的时候，这一回按一年算。
 const BEAT = 1;
+// 开局的第一天。落笔后的头一回从它起算。
+const OPENING_DAY = { 年: 1, 月: 1, 日: 1 };
 // 日子连着这么多回没有往前走、手上又压着活，就把停着的事说一声。
 const STILL_DAYS = 3;
 // 文明层里夹在某个范围里的量。
@@ -70,7 +87,7 @@ const BOUNDED_DEFAULT = { 稳定: 50, 开放: 50 };
 const LOG_LINES = 60;
 // 一次至多递交几颗芽。
 const SPROUT_BATCH = 2;
-const DIRECTIVE = /^【科研台·(立项|留芽|弃芽|称号|跃迁|新生)】[ \t]*(.+?)[ \t]*$/gm;
+const DIRECTIVE = /^【科研台·(立项|购买|留芽|弃芽|称号|跃迁|新生)】[ \t]*(.+?)[ \t]*$/gm;
 
 // ---------- 读取 ----------
 
@@ -132,10 +149,10 @@ function spanOf(before, now) {
     return Math.round(years * 1e6) / 1e6;
 }
 
-// 写成一句话：一年以上说年，不到一年说月。
+// 写成一句话：一年以上说年，不到一年说月。上了万与亿的照进位写（生命萌芽一段岁月动辄上亿年）。
 export function spanText(years) {
     const size = num(years);
-    if (size >= 1) return `${Math.round(size * 10) / 10} 年`;
+    if (size >= 1) return `${size >= 1e4 ? countText(size) : Math.round(size * 10) / 10} 年`;
     if (size > 0) return `${Math.max(1, Math.round(size * 12))} 个月`;
     return '没有时间过去';
 }
@@ -439,10 +456,14 @@ export function normalize(input) {
     // 旧档里叫「上轮」，改叫「上回」之后把它摘掉，免得两笔同时摆在提示词里。
     delete 科研.上轮;
     科研.可立项 = list(科研.可立项).filter(isObject).map(item => ({ ID: str(item.ID), 名称: str(item.名称), 类别: str(item.类别) }));
+    科研.可购买 = list(科研.可购买).filter(isObject).map(item => ({ ID: str(item.ID), 名称: str(item.名称), 类别: str(item.类别), 花费: num(item.花费) }));
+    // 进化点：手上攒着的一池，整数，不为负。
+    科研.进化点 = Math.max(0, Math.round(num(科研.进化点)));
     const declared = plain(科研.申报);
     科研.申报 = {
         立项: strings(declared.立项), 完成: strings(declared.完成), 触发: strings(declared.触发),
         新芽: list(declared.新芽).filter(isObject).map(item => ({ ...item })),
+        购买: strings(declared.购买), 进化: strings(declared.进化),
         破局: str(declared.破局), 末日: str(declared.末日), 复兴: str(declared.复兴),
     };
     const record = item => ({
@@ -661,17 +682,112 @@ function obtainable(index, st, era, node, mastered) {
     return inScope(index, st, era, node) && !unmet(node, mastered).length;
 }
 
-// 现在就能立项的节点：走研究的、没有另行声明条件的、没掌握也没在研的，泳道没占满，在科技范围里，前置与阶位门都过了。
-// 巨构也是往里投料才建得起来的，与走研究的一路（只是吃的是合金）。按花费从低到高排。
+// 一件东西这一回为什么还立不了项：空串表示现在就立得了，其余是缘由的名字。
+//   mastered 已经掌握；active 已经在研；lost 已经失传；scope 不在这个时代的范围里；kind 不走研究与动工；
+//   requires 前置还没满足；tier 过不了阶位门；form 是别的形态独占的；busy 这条泳道已经有一项在研。
+// 泳道有人放在最后：别的都过了、只差这条线空出来，才算等泳道——那是排着，不是没放开。
+function holdOf(index, st, era, node, mastered = masteredIds(st)) {
+    if (!era || !node || era.kind === 'ascension') return 'scope';
+    if (mastered.has(node.id)) return 'mastered';
+    if (node.id in st.科研.在研) return 'active';
+    // 失传的东西在废土里造不出来：等复兴之后按旧世界的痕迹打折找回。
+    if (era.kind === 'wasteland' && st.科研.$失传.includes(node.id)) return 'lost';
+    if (!inScope(index, st, era, node)) return 'scope';
+    if (!BUILT_MODES.includes(node.mode) || node.conditions.length) return 'kind';
+    if (unmet(node, mastered).length) return 'requires';
+    if (!tierOpen(index, node, era, mastered)) return 'tier';
+    if (!formAllows(index, st, node)) return 'form';
+    return busyLanes(index, st, era).has(node.field) ? 'busy' : '';
+}
+
+// 这一刻排着队的：立不了项只因为这条泳道上已经有人，别的一样不缺。给常驻与面板说缘由用，不进变量树。
+export function queuedOf(index, input) {
+    const st = normalize(input);
+    const era = eraOf(index, st);
+    if (!era) return [];
+    const mastered = masteredIds(st);
+    const busy = busyLanes(index, st, era);
+    const rivals = lane => Object.entries(st.科研.在研).filter(([id]) => laneOf(index, st, id, era) === lane).map(([, project]) => project.名称);
+    return index.nodes.filter(node => busy.has(node.field) && holdOf(index, st, era, node, mastered) === 'busy')
+        .map(node => ({ id: node.id, name: node.name, lane: node.laneName, rivals: rivals(node.field) }))
+        .sort((first, second) => first.name.localeCompare(second.name));
+}
+
+// 现在就能立项的节点：没有被什么挡着的（见 holdOf）。巨构也是往里投料才建得起来的，与走研究的一路（只是吃的是合金）。
+// 按花费从低到高排。
 function researchable(index, st, era, mastered) {
     if (!era || era.kind === 'ascension') return [];
-    const busy = busyLanes(index, st, era);
-    return index.nodes.filter(node => BUILT_MODES.includes(node.mode) && !node.conditions.length && !mastered.has(node.id)
-        && !(node.id in st.科研.在研) && !busy.has(node.field) && inScope(index, st, era, node)
-        // 失传的东西在废土里造不出来：等复兴之后按旧世界的痕迹打折找回。
-        && !(era.kind === 'wasteland' && st.科研.$失传.includes(node.id))
-        && !unmet(node, mastered).length && tierOpen(index, node, era, mastered) && formAllows(index, st, node))
-        .sort((first, second) => first.cost - second.cost || first.position - second.position);
+    return index.nodes.filter(node => !holdOf(index, st, era, node, mastered))
+        .sort((first, second) => (first.cost ?? 0) - (second.cost ?? 0) || first.position - second.position);
+}
+
+// 面板说缘由用的：这一件被什么挡着，挡着它的是哪几件。hold 是缘由的名字（见 holdOf），空串表示现在就立得了。
+//   missing 还差的前置，一组一个（组内任选一项）；rivals 这条泳道上在研的那几件；tier、need、have、total 阶位门：第几阶、要几件、有几件；
+//   owner 把这一件独占了的形态。
+// 另有两样 holdOf 里不单列的：adapt 是别的起源环境的环境特化（home 它属于哪个家园、origin 这个种族的家园、owner 认的是哪一条）；
+// 花进化点的部件被前置或阶位门挡着时也照 requires、tier 报，什么都不缺的是 buy（现在就买得了）——holdOf 对它们只说一句「不走研究」，面板上就成了没头没脑的未放开。
+export function holdWhy(index, input, id) {
+    const st = normalize(input);
+    const era = eraOf(index, st);
+    const node = index.byId.get(id);
+    const mastered = masteredIds(st);
+    const name = ref => index.byId.get(ref)?.name ?? st.科研.$新枝[ref]?.名称 ?? ref;
+    const why = { hold: holdOf(index, st, era, node, mastered) };
+    if (why.hold === 'kind' && node.mode === 'buy') {
+        // 核对的先后与 purchase 一样：先是这个种族认不认这条环境特化，再是前置，再是阶位门。
+        const origin = originOf(index, st);
+        if (node.field === 'ADAPT' && origin && node.id !== origin.adaptation) {
+            why.hold = 'adapt';
+            why.home = table(index, 'origins').find(item => item.adaptation === node.id)?.name ?? '别的起源环境';
+            why.origin = origin.name;
+            why.owner = name(origin.adaptation);
+        } else if (unmet(node, mastered).length) why.hold = 'requires';
+        else if (!tierOpen(index, node, era, mastered)) why.hold = 'tier';
+        else why.hold = 'buy';
+    }
+    // 前置还差着的时候先说差的是哪一件：靠事件取得的东西也看前置。
+    if (why.hold === 'requires' || (why.hold === 'kind' && unmet(node, mastered).length)) {
+        why.missing = node.requires.filter(group => !group.some(ref => mastered.has(ref))).map(group => group.map(name));
+    }
+    if (why.hold === 'busy') {
+        why.lane = node.laneName;
+        why.rivals = Object.entries(st.科研.在研).filter(([key]) => laneOf(index, st, key, era) === node.field).map(([, project]) => project.名称);
+    }
+    if (why.hold === 'tier') {
+        const below = index.tiered.get(node.field + ':' + (node.tier - 1)) ?? [];
+        why.tier = node.tier;
+        why.need = num(era.gate?.[node.tier]);
+        why.have = below.filter(ref => mastered.has(ref)).length;
+        why.total = below.length;
+    }
+    if (why.hold === 'form') why.owner = (index.tendency?.types ?? []).find(item => (item.gates ?? []).includes(node.id))?.name ?? '';
+    return why;
+}
+
+// 这个种族的起源环境：按 种族.起源环境 的名字在表里找。
+function originOf(index, st) {
+    return table(index, 'origins').find(item => item.name === str(st.种族.起源环境));
+}
+
+// 一件部件的价钱：起源环境便宜的两条血统线八折，其余照树上的花费。
+function priceOf(index, st, node) {
+    const cheap = originOf(index, st)?.cheap?.includes(bloodlineOf(index).get(node.id));
+    return Math.round(num(node.cost) * (cheap ? num(OPENING.discount) : 1));
+}
+
+// 现在买得了的部件：花进化点的、没掌握的、在科技范围里、前置与阶位门都过了的；环境特化只认起源环境的那一条。
+// 买得起买不起不在这里分：连价钱一起列出来，买的时候再算。按价钱从低到高排。
+function purchasable(index, st, era, mastered) {
+    if (!era) return [];
+    const origin = originOf(index, st);
+    return index.nodes
+        .filter(node => node.mode === 'buy' && !mastered.has(node.id) && inScope(index, st, era, node)
+            && !(era.kind === 'wasteland' && st.科研.$失传.includes(node.id))
+            && (node.field !== 'ADAPT' || !origin || node.id === origin.adaptation)
+            && !unmet(node, mastered).length && tierOpen(index, node, era, mastered) && formAllows(index, st, node))
+        .map(node => ({ node, cost: priceOf(index, st, node) }))
+        .sort((first, second) => first.cost - second.cost || first.node.position - second.node.position)
+        .map(({ node, cost }) => ({ ID: node.id, 名称: node.name, 类别: node.laneName, 花费: cost }));
 }
 
 // 领先的时代倾向：并列时取先写到的那一项。
@@ -879,6 +995,8 @@ function jump(index, st, era, note) {
     if (num(scale.人口) > num(st.文明.人口)) st.文明.人口 = num(scale.人口);
     st.文明.疆域 = num(scale.疆域, num(st.文明.疆域));
     st.文明.军力 = Math.max(num(st.文明.军力), num(scale.军力));
+    // 定种：走出生命萌芽，这个种族的样子从此定型。
+    if (oldEra.act === 'germination' && target.act !== 'germination') settleSpecies(index, st);
     // 跃迁到星海，判一次形态：此后类型不再改（formOf 里已经定下的不再重判）。
     if (index.tendency?.axes?.length && STAR_FORMS.includes(target.id) && !str(st.文明.形态?.类型)) {
         st.文明.形态 = formOf(index, st, target, tendencyOf(index, st));
@@ -888,6 +1006,15 @@ function jump(index, st, era, note) {
     st.文明.史记.push(`${target.name}开始于${st.文明.纪年 || '这一年'}。`);
     st.文明.史记 = st.文明.史记.slice(-12);
     return note(`跃迁：${oldEra.name} → ${target.name}。`, 'info');
+}
+
+// 定种：生命萌芽里买下的部件，攻击与社交这时折进军力与稳定（定种之后才长出来的，长出来那一刻就折了，见 purchase）；
+// 样貌还没填过的，按长成的特征取每一样里进化得最远的那一种，没进化出的取默认。
+function settleSpecies(index, st) {
+    for (const [ability, [key, per]] of Object.entries(TRAIT_POINTS)) st.文明[key] = num(st.文明[key]) + num(st.种族.特性?.[ability]) * per;
+    if (Object.keys(plain(st.种族.样貌)).length) return;
+    const origin = originOf(index, st);
+    if (origin) st.种族.样貌 = looksOf(index, origin, masteredIds(st), {});
 }
 
 // 换代：换时代、换人，或者两样都换。四种模式各走各的，返回 {actor, questions}：
@@ -989,17 +1116,21 @@ export function randomPerson(st, mode) {
     };
 }
 
-// 图上每个节点的状态：learned 已掌握、active 在研、ready 可立项、event 等事件取得、locked 未放开。
+// 图上每个节点的状态：learned 已掌握、active 在研、ready 可立项、buy 可购买、queued 排队（只差这条泳道空出来）、
+// event 等事件取得、locked 未放开。
 export function nodeStates(index, st) {
     const era = eraOf(index, st);
     const mastered = masteredIds(st);
-    const ready = new Set(researchable(index, st, era, mastered).map(node => node.id));
+    const buyable = new Set(purchasable(index, st, era, mastered).map(item => item.ID));
     const states = new Map();
     for (const node of index.nodes) {
+        const hold = holdOf(index, st, era, node, mastered);
         let status = 'locked';
-        if (mastered.has(node.id)) status = 'learned';
-        else if (node.id in st.科研.在研) status = 'active';
-        else if (ready.has(node.id)) status = 'ready';
+        if (hold === 'mastered') status = 'learned';
+        else if (hold === 'active') status = 'active';
+        else if (!hold) status = 'ready';
+        else if (buyable.has(node.id)) status = 'buy';
+        else if (hold === 'busy') status = 'queued';
         else if (era && obtainable(index, st, era, node, mastered)) status = 'event';
         states.set(node.id, status);
     }
@@ -1081,7 +1212,10 @@ function start(index, st, ref, era, note) {
             return note(`立项「${name}」未受理：这件已经失传，废土里造不出来，等复兴之后照旧世界的痕迹找。`, 'reject');
         }
         if (!inScope(index, st, era, node)) return note(`${verb}「${name}」未受理：不在${era.name}的科技范围里。`, 'reject');
-        if (!BUILT_MODES.includes(node.mode) || node.conditions.length) return note(`${verb}「${name}」未受理：这一件靠事件取得，不走研究。`, 'reject');
+        if (!BUILT_MODES.includes(node.mode) || node.conditions.length) {
+            const how = node.mode === 'buy' ? '这一件花进化点买，不立项，申报购买或由玩家点「购买」' : '这一件靠事件取得，不走研究';
+            return note(`${verb}「${name}」未受理：${how}。`, 'reject');
+        }
         if (unmet(node, mastered).length) return note(`${verb}「${name}」未受理：前置还没满足。`, 'reject');
         if (!tierOpen(index, node, era, mastered)) return note(`${verb}「${name}」未受理：上一阶掌握的还不够，过不了阶位门。`, 'reject');
         if (!(node.cost > 0)) return note(`${verb}「${name}」未受理：这一件没有研究量。`, 'reject');
@@ -1159,6 +1293,22 @@ function advance(index, st, era, step) {
         ...Object.entries(st.文明.造物).filter(([, made]) => made.状态 === '在建').map(([name]) => `造:${name}`),
     ]);
     for (const key of Object.keys(st.科研.$零头)) if (!live.has(key)) delete st.科研.$零头[key];
+    // 进化点跟着同一段时间走：废土里研究慢一半，演化不慢，只有真停住了才减半。
+    evolve(st, era, gone, num(walk.停滞多久) >= STAGNATION_YEARS);
+}
+
+// 进化点：日子往前走就攒。底数是一段岁月，停住的时代减半；来由是叙事报上来的，报了几样加几样，重复的只算一次。
+// 同一场戏没有时间过去就不攒——演化也要时间。这一回攒了多少写进上回的事件，叙事与玩家都看得见。
+function evolve(st, era, gone, stalled) {
+    if (!gone || !evolving(era)) return;
+    const said = [...new Set(st.科研.申报.进化)];
+    const fresh = said.filter(name => name in EVOLUTION.sources);
+    const base = Math.round(num(EVOLUTION.base[era.act]) * (stalled ? 0.5 : 1));
+    const gain = base + fresh.reduce((sum, name) => sum + num(EVOLUTION.sources[name]), 0);
+    st.科研.进化点 += gain;
+    st.科研.上回.事件.push(`攒下 ${gain} 点进化点${fresh.length ? `（${fresh.join('、')}）` : ''}，手上有 ${st.科研.进化点} 点。`);
+    // 报了表里没有的来由：说一声四样是哪四样，下一回照着报。
+    if (fresh.length !== said.length) st.科研.上回.事件.push(`进化点的来由只有${Object.keys(EVOLUTION.sources).join('、')}四样。`);
 }
 
 // 废土里止不住跌：这一局的坠深从废土改成归零，复兴的去处也跟着换（回到中世纪）。遗存照旧还在。
@@ -1212,6 +1362,8 @@ function obtain(index, st, ref, era, note) {
     const node = index.byId.get(ref) ?? index.byName.get(ref);
     if (!node) return note(`完成「${ref}」未受理：没有这个节点。`, 'reject');
     if (masteredIds(st).has(node.id)) return undefined;
+    // 花进化点的部件也认「完成」这一个申报：那是买，照购买的路走，钱照扣。
+    if (node.mode === 'buy') return purchase(index, st, ref, era, note, '完成');
     if (!(node.conditions.length || (node.mode !== 'research' && node.mode !== 'build'))) return note(`完成「${node.name}」未受理：走研究与动工的东西，进度到了才算完成。`, 'reject');
     if (!inScope(index, st, era, node)) return note(`完成「${node.name}」未受理：不在${era.name}的范围里。`, 'reject');
     if (unmet(node, masteredIds(st)).length) return note(`完成「${node.name}」未受理：前置还没满足。`, 'reject');
@@ -1220,6 +1372,44 @@ function obtain(index, st, ref, era, note) {
     st.科研.上回.事件.push(`取得「${node.name}」。`);
     applyPoints(st, node.effects);
     return note(`登记「${node.name}」。`, 'done');
+}
+
+// 买下一件部件：花进化点，即时长成，记进种族的已掌握——树上的部件与工坊里的部件一个买法，买下的都是这个种族的种子。
+// 能买要四样都过：在这个时代的范围里、前置都满足了、是这个起源环境买得到的、手上的进化点够。已经买过的不再收钱。
+// verb 是申报的名目：玩家点的是「购买」，叙事申报「完成」一件部件也当购买受理，回话时照他申报的名目说。
+function purchase(index, st, ref, era, note, verb = '购买') {
+    const node = index.byId.get(ref) ?? index.byName.get(ref);
+    if (!node) return note(`${verb}「${ref}」未受理：没有这件东西。`, 'reject');
+    if (masteredIds(st).has(node.id)) return undefined;
+    if (node.mode !== 'buy') {
+        const how = node.mode === 'research' || node.mode === 'build' ? '走研究与动工，进度到了才算完成' : '靠事件取得，申报完成';
+        return note(`${verb}「${node.name}」未受理：这一件${how}，不花进化点。`, 'reject');
+    }
+    if (era.kind === 'wasteland' && st.科研.$失传.includes(node.id)) {
+        return note(`${verb}「${node.name}」未受理：这件已经失传，废土里长不出来，等复兴之后照旧世界的痕迹找。`, 'reject');
+    }
+    if (!inScope(index, st, era, node)) return note(`${verb}「${node.name}」未受理：不在${era.name}的范围里。`, 'reject');
+    const origin = originOf(index, st);
+    if (node.field === 'ADAPT' && origin && node.id !== origin.adaptation) {
+        const home = table(index, 'origins').find(item => item.adaptation === node.id)?.name ?? '别的起源环境';
+        return note(`${verb}「${node.name}」未受理：这是${home}的环境特化，${origin.name}的种族买的是「${index.byId.get(origin.adaptation)?.name ?? '自己那一条'}」。`, 'reject');
+    }
+    if (unmet(node, masteredIds(st)).length) return note(`${verb}「${node.name}」未受理：前置还没满足。`, 'reject');
+    if (!tierOpen(index, node, era, masteredIds(st))) return note(`${verb}「${node.name}」未受理：上一阶掌握的还不够，过不了阶位门。`, 'reject');
+    const cost = priceOf(index, st, node);
+    if (st.科研.进化点 < cost) return note(`购买「${node.name}」未受理：要 ${cost} 点进化点，手上只有 ${st.科研.进化点} 点。`, 'reject');
+    st.科研.进化点 -= cost;
+    st.种族.$已掌握.push(node.id);
+    st.科研.上回.完成.push(node.name);
+    st.科研.上回.事件.push(`长出了「${node.name}」，花掉 ${cost} 点进化点，手上还有 ${st.科研.进化点} 点。`);
+    // 定种之后才长出来的攻击与社交，买下的那一刻就折进军力与稳定；生命萌芽里买下的，走出那一幕时一并折算（见 jump）。
+    if (era.act !== 'germination') foldTraits(st, node.effects);
+    return note(`买下「${node.name}」，花 ${cost} 点进化点。`, 'done');
+}
+
+// 攻击与社交折算成文明层：每点攻击折三点军力，每点社交折两点稳定。
+function foldTraits(st, effects) {
+    for (const [ability, [key, per]] of Object.entries(TRAIT_POINTS)) st.文明[key] = num(st.文明[key]) + num(plain(effects)[ability]) * per;
 }
 
 // 新枝的研究量：所在时代这条泳道的基准产出乘以倍数。
@@ -1296,11 +1486,16 @@ function acceptSprout(index, st, raw, era, at) {
     return '';
 }
 
-// mouth 是这一年还剩几份口粮：史前幕留芽要拿口粮换，别的幕里是 null，不记账。
+// mouth 是这一年还剩几份口粮：史前幕留芽要拿口粮换，别的幕里是 null，不记账。部件不走这一样：留下部件花的是进化点。
 function keep(index, st, key, era, note, mouth) {
     const sprout = st.科研.新芽[key];
     if (!sprout) return note(`留芽「${key}」未受理：没有这颗芽。`, 'reject');
-    if (mouth) {
+    const part = sprout.类型 === '部件';
+    if (part) {
+        if (st.科研.进化点 < num(EVOLUTION.sprout)) {
+            return note(`留芽「${sprout.名称}」未受理：留下这件部件要 ${num(EVOLUTION.sprout)} 点进化点，手上只有 ${st.科研.进化点} 点。`, 'reject');
+        }
+    } else if (mouth) {
         if (mouth.left < SPROUT_FOOD) {
             return note(`留芽「${sprout.名称}」未受理：这一轮的口粮只剩 ${mouth.left} 点，留一颗要 ${SPROUT_FOOD} 点。`, 'reject');
         }
@@ -1311,11 +1506,15 @@ function keep(index, st, key, era, note, mouth) {
     st.科研.$新枝[id] = {
         ...sprout,
         留于纪年: st.文明.纪年, 时代: era.id, 种子: SEED_ACTS.includes(era.act), 花费: 0,
-        阶段: sprout.类型 === '部件' ? '长成' : '待研',
+        阶段: part ? '长成' : '待研',
     };
     delete st.科研.$新枝[id].提出岁;
     delete st.科研.$新枝[id].提出纪年;
-    if (sprout.类型 === '部件') return note(`留下部件「${sprout.名称}」，长在这个种族身上。`, 'done');
+    if (part) {
+        st.科研.进化点 -= num(EVOLUTION.sprout);
+        if (era.act !== 'germination') foldTraits(st, sprout.效果);
+        return note(`留下部件「${sprout.名称}」，花 ${num(EVOLUTION.sprout)} 点进化点，长在这个种族身上。`, 'done');
+    }
     st.科研.$新枝[id].花费 = grownCost(index, sprout.类型, era);
     return note(`留下「${sprout.名称}」，排进研究。`, 'start');
 }
@@ -1342,9 +1541,29 @@ function schedule(index, st, era, note, fresh) {
     }
 }
 
+// 六项能力是当前形态各部件能力之和：由买到的部件重算——树上买的、工坊里买的、长出来的部件新枝都算。
+// 叙事写下的别的特性原样留着；重算多少次都一样。
+function traitsOf(index, st, mastered) {
+    const abilities = table(index, 'abilities');
+    const traits = Object.fromEntries(abilities.map(ability => [ability, 0]));
+    for (const id of mastered) {
+        for (const [term, value] of Object.entries(st.科研.$新枝[id]?.效果 ?? index.byId.get(id)?.effects ?? {})) {
+            if (term in traits) traits[term] += num(value);
+        }
+    }
+    return { ...plain(st.种族.特性), ...traits };
+}
+
 // 由已掌握的东西推出来的几样：每年产出的修正与实际数值、可立项清单、亮着的出路、幕与时代的名称。
 function derive(index, st, era) {
+    // 单细胞是进化的起点，哪一朝开局都已经在了（见 trunkAt）。这也是一条定例，不只落在开局那一刻：
+    // 早先的局里没有这一件的，走到这里补上，那一幕才走得动。
+    for (const node of index.nodes) {
+        if (node.field === 'TRUNK' && node.mode === 'buy' && !node.requires.length && !masteredIds(st).has(node.id)) st.种族.$已掌握.push(node.id);
+    }
     const mastered = masteredIds(st);
+    // 六项能力先重算：下面折算成文明层的长处时读的是它。
+    st.种族.特性 = traitsOf(index, st, mastered);
     const bonus = {};
     // 百分比的词条并进修正；恰好抵成零的不列。
     const add = (term, value) => {
@@ -1415,6 +1634,8 @@ function derive(index, st, era) {
     }
     // 奇观与巨构编入这一局之后要建：编入那一刻定下工期与花费，建成之后它的加成才开始算（见 complete）。
     st.科研.可立项 = researchable(index, st, era, mastered).map(node => ({ ID: node.id, 名称: node.name, 类别: node.laneName }));
+    // 花进化点的部件另列一张，带着价钱：主干、血统线、环境特化，与工坊里的部件。
+    st.科研.可购买 = purchasable(index, st, era, mastered);
     // 出路带上此刻的进度，推进力的门槛另记一笔：状态栏照着画，不必自己再算一遍。
     st.文明.出路 = exits(index, st, era, mastered).filter(exit => exit.lit)
         .map(exit => ({ 去向: exit.name, 类型: EXIT_NAMES[exit.kind] ?? exit.kind, 进度: exit.done, 门槛: exit.total }));
@@ -1431,6 +1652,10 @@ function prune(index, st, note) {
         lost += st.科研[key].length - kept.length;
         st.科研[key] = kept;
     }
+    // 买下的工坊部件记在种族名下，分支停用了也跟着走。
+    const keptParts = st.种族.$已掌握.filter(id => !id.startsWith(WORKSHOP_PREFIX) || known(id));
+    lost += st.种族.$已掌握.length - keptParts.length;
+    st.种族.$已掌握 = keptParts;
     for (const id of Object.keys(st.科研.在研)) {
         if (id.startsWith(WORKSHOP_PREFIX) && !known(id)) {
             delete st.科研.在研[id];
@@ -1493,6 +1718,7 @@ export function settle(index, input, pass = {}) {
 
     for (const item of parseDirectives(pass.directives ?? '')) {
         if (item.kind === '立项') st.科研.申报.立项.push(item.ref);
+        else if (item.kind === '购买') st.科研.申报.购买.push(item.ref);
         else if (item.kind === '跃迁') st.科研.$跃迁 = item.ref;
         else if (item.kind === '新生') st.科研.$新生 = item.ref;
         else if (item.kind === '称号') continue;
@@ -1511,10 +1737,16 @@ export function settle(index, input, pass = {}) {
     for (const ref of st.科研.申报.立项) start(index, st, ref, era, note);
     for (const ref of st.科研.申报.触发) boost(index, st, ref, note);
     // 这一回过去了多少年：叙事写的年月日与上一回读到的比。同一天就是零，跳过去几十年就照几十年算。
-    const step = round ? spanOf(st.文明.$上次, st.文明.年月日) : 0;
+    // 落笔后的头一回还没有上一回可比（$上次 空着）：从开局那一天起算，至少一年——开场那一段总得往前走一走；
+    // 一开笔就跨过整片地层的（生命萌芽动辄上亿年），照跨过的算。
+    const step = round
+        ? (st.文明.$上次 ? spanOf(st.文明.$上次, st.文明.年月日) : Math.max(BEAT, spanOf(OPENING_DAY, st.文明.年月日)))
+        : 0;
     if (round) advance(index, st, era, step);
     complete(index, st, note);
+    // 买部件排在攒点之后：这一回攒下的进化点，这一回就花得出去。
     for (const ref of st.科研.申报.完成) obtain(index, st, ref, era, note);
+    for (const ref of st.科研.申报.购买) purchase(index, st, ref, era, note);
     // 末日、复兴、破局都在这一份申报里过一遍：坠落会把时代换掉，后面的账跟着换。
     doom(index, st, era, note);
     revive(index, st, era, note);
@@ -1574,7 +1806,7 @@ export function settle(index, input, pass = {}) {
     schedule(index, st, era, note, fresh);
     clamp(st);
     derive(index, st, era);
-    st.科研.申报 = { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' };
+    st.科研.申报 = { 立项: [], 完成: [], 触发: [], 新芽: [], 购买: [], 进化: [], 破局: '', 末日: '', 复兴: '' };
     for (const project of Object.values(st.科研.在研)) delete project.新立;
     // 时间往前拨了这么多年，记进岁数；叙事写了年月日的，另记下这一回读到的是哪一天。
     if (round) {
@@ -1583,8 +1815,12 @@ export function settle(index, input, pass = {}) {
         st.科研.$停时 = step === 0 ? num(st.科研.$停时) + 1 : 0;
         st.文明.$上次 = st.文明.年月日 ? { ...st.文明.年月日 } : null;
         if (step >= 2) st.科研.上回.事件.push(`这一回过去了 ${spanText(step)}。`);
-        if (st.科研.$停时 === STILL_DAYS && (Object.keys(st.科研.在研).length || Object.values(st.文明.造物).some(made => made.状态 === '在建'))) {
-            st.科研.上回.事件.push('日子一直没有往前走：研究还在，动工还在，进度却停着。该把年月日往前拨一拨了。');
+        if (st.科研.$停时 === STILL_DAYS) {
+            if (Object.keys(st.科研.在研).length || Object.values(st.文明.造物).some(made => made.状态 === '在建')) {
+                st.科研.上回.事件.push('日子一直没有往前走：研究还在，动工还在，进度却停着。该把年月日往前拨一拨了。');
+            } else if (evolving(era) && st.科研.可购买.length) {
+                st.科研.上回.事件.push('日子一直没有往前走：演化也要时间，进化点攒不起来。该把年月日往前拨一拨了。');
+            }
         }
     }
     st.科研.$日志 = log.slice(-LOG_LINES).map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
@@ -1818,9 +2054,9 @@ function openingBase(index, era) {
     return { kept, relics: crash ? relics : new Set(), lost: crash ? lost : new Set(), line };
 }
 
-// 开局时进化的主干掌握了哪几节：原生质开局一节也没有，觉醒开局是前五节，再往后是全部十节。
+// 开局时进化的主干掌握了哪几节：单细胞是起点，从哪个时代开局都是已经在了的；觉醒开局到前五节，再往后是全部十节。
 function trunkAt(index, era) {
-    const trunk = index.nodes.filter(node => node.field === 'TRUNK' && (era.act !== 'germination' || (era.id === 'awakening' && (node.tier ?? 0) <= 5)));
+    const trunk = index.nodes.filter(node => node.field === 'TRUNK' && (era.act !== 'germination' || (node.tier ?? 0) <= (era.id === 'awakening' ? 5 : 1)));
     return new Set(trunk.map(node => node.id));
 }
 
@@ -2114,11 +2350,13 @@ export function opening(index, input, choices) {
     st.文明.史记 = later ? record : [];
     st.文明.纪年 = '';
     // 开局的第一天：元年元月元日。此后由叙事把日子往前拨，科研与建造都照它算。
-    // 上一回的日子还没记下，所以开局的头一回结算按一年走，和从前按轮计一个样。
-    st.文明.年月日 = { 年: 1, 月: 1, 日: 1 };
+    // 上一回的日子先空着：落笔后的头一回从这一天起算，至少一年（见 settle）。
+    st.文明.年月日 = { ...OPENING_DAY };
     st.文明.$上次 = null;
     st.文明.时代倾向 = Object.fromEntries(LEADS.map(lead => [lead, lead === focus.lead ? 3 : 0]));
     st.科研.$令牌 = newToken();
+    // 手上的进化点：开局没花完的带进这一局。原生质与觉醒开局没有部件可挑，从零攒起。
+    st.科研.进化点 = later ? Math.max(0, num(OPENING.points) - points) : 0;
     derive(index, st, era);
     clamp(st);
 
@@ -2126,7 +2364,7 @@ export function opening(index, input, choices) {
     const facts = {
         era: era.id, eraName: era.name, act: index.acts.get(era.act)?.name ?? era.act, kind: era.kind, mode, social,
         origin: origin.name, template: template?.name ?? '', focus: later ? focusName : '', lead: focus.lead ?? '',
-        points, pointsMax: num(OPENING.points),
+        points, pointsMax: num(OPENING.points), pointsLeft: st.科研.进化点,
         abilities: { ...traits }, looks: { ...st.种族.样貌 }, palette: paletteText(index, origin),
         kept: base.kept.size, relics: base.relics.size, lost: base.lost.size,
         line: base.line.map(id => index.eras.get(id)?.name ?? id),
@@ -2236,9 +2474,15 @@ export function openingData(index) {
 // 引擎维护的路径：结算后与原值不同的，整项写回。
 export const OWNED = [
     ['文明', '幕'], ['文明', '时代'], ['文明', '哲学'], ['文明', '修正'], ['文明', '资源'], ['文明', '出路'], ['文明', '造物'],
-    ['科研', '在研'], ['科研', '上回'], ['科研', '可立项'], ['科研', '申报'], ['科研', '新芽'],
-    ['科研', '$新枝'], ['科研', '$已掌握'], ['科研', '$遗存'], ['科研', '$失传'], ['科研', '$轮'], ['科研', '$时代'],
+    // 结算算出来、这一局要接着用的几样：推进力与状态、文明倾向与形态、叙事时间的上一回。
+    ['文明', '推进力'], ['文明', '状态'], ['文明', '倾向'], ['文明', '形态'], ['文明', '$上次'],
+    // 跃迁与坠落记的账：走过的路（每个时代停了多久）、末日志（每一次坠落与复兴）、行为卡、换过的社会形态、史记里添的那一笔。
+    ['文明', '社会形态'], ['文明', '史记'], ['文明', '行为卡'], ['文明', '走过的路'], ['文明', '末日志'],
+    ['科研', '在研'], ['科研', '上回'], ['科研', '可立项'], ['科研', '可购买'], ['科研', '进化点'], ['科研', '申报'], ['科研', '新芽'],
+    ['科研', '$新枝'], ['科研', '$已掌握'], ['科研', '$遗存'], ['科研', '$失传'], ['科研', '$轮'], ['科研', '$岁'], ['科研', '$停时'], ['科研', '$时代'],
     ['科研', '$门槛'], ['科研', '$跃迁'], ['科研', '$新生'], ['科研', '$来路'], ['科研', '$零头'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
+    // 买到的部件记在种族名下；六项能力与定种时的样貌也由引擎算。样貌里叙事与设计器写的几格照样带着走。
+    ['种族', '$已掌握'], ['种族', '特性'], ['种族', '样貌'],
 ];
 
 // 结算前后不同的那些路径：引擎维护的整项列出，叙事写的数值被夹回范围时也列出。

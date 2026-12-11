@@ -7,7 +7,7 @@
 import { exitProgress, grownOnBoard, nodeStates, resolve, scopeNodes } from './engine.mjs';
 
 export const STATUS_NAMES = {
-    learned: '已掌握', active: '在研', ready: '可立项', event: '等事件', queued: '排队', context: '来路', locked: '未放开',
+    learned: '已掌握', active: '在研', ready: '可立项', buy: '可购买', event: '等事件', queued: '排队', context: '来路', locked: '未放开',
 };
 
 // 盘面尺寸：一格的宽高、列距、行距、留白。左边留出一栏写泳道名。

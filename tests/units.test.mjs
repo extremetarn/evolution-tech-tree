@@ -93,23 +93,43 @@ test('资源：史前幕三样都摆得出来，进化点不算每轮产出', ()
 });
 
 test('口粮：史前幕留一颗芽要十份，二十份口粮一轮只够两颗', () => {
-    const sprout = name => ({ 类型: '部件', 小类: '', 名称: name, 父节点: 'bio_cell', 缘起: '试', 说明: '试', 效果: { 攻击: 1 }, 提出岁: 0 });
-    const st = world({ era: 'tribal', sprouts: { 芽1: sprout('硬壳'), 芽2: sprout('长爪'), 芽3: sprout('厚皮') } });
+    const sprout = name => ({ 类型: '思想', 小类: '制度', 名称: name, 父节点: 'bio_cell', 缘起: '试', 说明: '试', 效果: { 稳定: 3 }, 提出岁: 0 });
+    const st = world({ era: 'tribal', sprouts: { 芽1: sprout('火塘议会'), 芽2: sprout('长冬节'), 芽3: sprout('航海学堂') } });
     const after = settle(index, st, { directives: '【科研台·留芽】芽1\n【科研台·留芽】芽2\n【科研台·留芽】芽3' });
     const made = after.state;
     assert.deepEqual(Object.keys(made.科研.$新枝).sort(), ['枝1', '枝2']);
     assert.match(after.log.map(line => line.text).join('|'), /口粮只剩 0 点，留一颗要 10 点/);
-    assert.equal(made.科研.新芽.芽3.名称, '厚皮', '没留成的芽还在');
+    assert.equal(made.科研.新芽.芽3.名称, '航海学堂', '没留成的芽还在');
 
     // 文明幕不拿口粮换：同样的三颗芽，到了定居就都留得下。
-    const later = world({ era: 'settled', sprouts: { 芽1: sprout('硬壳'), 芽2: sprout('长爪'), 芽3: sprout('厚皮') } });
+    const later = world({ era: 'settled', sprouts: { 芽1: sprout('火塘议会'), 芽2: sprout('长冬节'), 芽3: sprout('航海学堂') } });
     assert.equal(Object.keys(settle(index, later, { directives: '【科研台·留芽】芽1\n【科研台·留芽】芽2\n【科研台·留芽】芽3' }).state.科研.$新枝).length, 3);
 
     // 生命萌芽幕还没有口粮这一档：不拿食物卡它。
-    const cell = world({ era: 'protoplasm', sprouts: { 芽1: sprout('硬壳'), 芽2: sprout('长爪'), 芽3: sprout('厚皮') } });
+    const cell = world({ era: 'protoplasm', sprouts: { 芽1: sprout('火塘议会'), 芽2: sprout('长冬节'), 芽3: sprout('航海学堂') } });
     const early = settle(index, cell, { directives: '【科研台·留芽】芽1\n【科研台·留芽】芽2\n【科研台·留芽】芽3' });
     assert.equal(Object.keys(early.state.科研.$新枝).length, 3);
     assert.ok(!early.log.some(line => line.text.includes('口粮')));
+});
+
+test('部件的芽花进化点：五十点，不拿口粮换；不够就留不下，芽还在', () => {
+    const part = name => ({ 类型: '部件', 小类: '', 名称: name, 父节点: 'bio_cell', 缘起: '试', 说明: '试', 效果: { 攻击: 1 }, 提出岁: 0 });
+    const sprouts = { 芽1: part('硬壳'), 芽2: part('长爪') };
+    const broke = world({ era: 'tribal', sprouts });
+    const refused = settle(index, broke, { directives: '【科研台·留芽】芽1' });
+    assert.deepEqual(refused.state.科研.$新枝, {});
+    assert.equal(refused.state.科研.新芽.芽1.名称, '硬壳', '没留成的芽还在');
+    assert.deepEqual(refused.log.map(line => line.text), ['留芽「硬壳」未受理：留下这件部件要 50 点进化点，手上只有 0 点。']);
+    assert.ok(!refused.log.some(line => line.text.includes('口粮')), '部件不谈口粮');
+
+    // 手上有九十点：留得下第一件，花掉五十；第二件就不够了。
+    const rich = world({ era: 'tribal', sprouts });
+    rich.科研.进化点 = 90;
+    const kept = settle(index, rich, { directives: '【科研台·留芽】芽1\n【科研台·留芽】芽2' });
+    assert.deepEqual(Object.keys(kept.state.科研.$新枝), ['枝1']);
+    assert.equal(kept.state.科研.$新枝.枝1.阶段, '长成');
+    assert.equal(kept.state.科研.进化点, 40);
+    assert.match(kept.log.map(line => line.text).join('|'), /留下部件「硬壳」，花 50 点进化点/);
 });
 
 test('巨构：星级时代的巨构能立项，靠合金一轮一轮建起来', () => {

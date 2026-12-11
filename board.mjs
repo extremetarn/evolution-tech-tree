@@ -33,6 +33,13 @@ const LOG_LINES = 14;
 // 谁来推动看玩家角色的身份与能力。规则引擎只认指令那一行，这一行原样进了提示词。
 const PROJECT_NOTE = '（立项说明：这一件的立项条件已经满足，它是文明共同作用的成果。接下来的叙事里，让它经由合理的过程被点亮就好。'
     + '不必写成玩家角色本人在安排研究：玩家角色的身份和能力够得着时，优先由玩家角色来推动；够不着时，由文明里相应的人与机构去做。）';
+// 购买指令后面跟着的叙事说明：这一件部件已经长成了，正文写的是这次演化怎么发生的。
+const PURCHASE_NOTE = '（购买说明：这件部件的进化点已经付过，它已经长在这个种族身上。接下来的叙事里，照它的档案写出这一次演化'
+    + '是怎么发生的——照那件部件的释义与叙事锚落笔，能力与样貌以档案为准。不必写成玩家角色在安排演化。）';
+// 从开局算起的年数：上了万与亿的照进位写，生命萌芽一段岁月动辄上亿年。
+const years = value => (value >= 1e4 ? Engine.countText(value) : Math.round(value * 10) / 10);
+// 这一件此刻在可购买里的价钱（起源环境便宜的血统线八折之后的）；没列着就是没有。
+const priceOf = (tree, id) => (tree.科研.可购买 ?? []).find(item => item?.ID === id)?.花费;
 
 export function createEraBoard({ link, getContext, element, button, loadData, power, toast, workshop, designer, ship = null }) {
     let dialog;
@@ -101,11 +108,15 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             ? '废土不受推进力约束：研究慢一半，出路是复兴'
             : `门槛 ${era.pressure ?? 0}：连着 ${Engine.STAGNATION_YEARS} 年低于门槛，时代停住`;
         const season = chip('状态', civ.状态 || '—', civ.状态 === '前进' ? '' : 'jh-chip-stop');
-        elements.facts.replaceChildren(
+        // 进化点：演化的时候（生命萌芽、部落）与废土里日子往前走就攒，定种之后不攒。手上有点、或者这个时代攒点，才摆出来。
+        const points = Number(tree.科研.进化点) || 0;
+        const facts = [
             chip('幕', act), chip('时代', era.name), chip('纪年', civ.纪年 || '—'), season, push, chip('社会形态', civ.社会形态 || '—'),
             chip('人口', Engine.countText(civ.人口)), chip('疆域', String(civ.疆域)), chip('稳定', String(civ.稳定)),
-            chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('已过', `${tree.科研.$岁} 年`),
-        );
+            chip('开放', String(civ.开放)), chip('军力', String(civ.军力)), chip('已过', `${years(Number(tree.科研.$岁) || 0)} 年`),
+        ];
+        if (points || Number(Engine.EVOLUTION.base[era.act]) > 0) facts.push(chip('进化点', String(points), 'jh-chip-push'));
+        elements.facts.replaceChildren(...facts);
         const meters = element('span', '', 'jh-meters');
         meters.append(element('i', '每年产出', 'jh-chip-label'));
         for (const [name, value] of Object.entries(civ.资源)) meters.append(chip(name, `${value}/年`));
@@ -116,7 +127,13 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
 
         elements.research.replaceChildren();
         const active = Object.entries(tree.科研.在研);
-        if (!active.length && !Object.keys(civ.造物).length) elements.research.append(element('p', '没有在研的项目。在图上点一个亮边的节点立项。', 'jh-empty'));
+        // 手上没有活的时候说一声下一步做什么：买得了部件的时代是花进化点买部件，其余是立项。
+        const sells = (tree.科研.可购买 ?? []).length;
+        if (!active.length && !Object.keys(civ.造物).length) {
+            elements.research.append(element('p', sells
+                ? '手上没有在研的项目。花进化点买部件：在图上点一个亮边的节点，再点「购买」。'
+                : '没有在研的项目。在图上点一个亮边的节点立项。', 'jh-empty'));
+        }
         for (const [id, project] of active) {
             const row = element('div', '', 'jh-project');
             const ratio = project.花费 > 0 ? Math.min(1, project.进度 / project.花费) : 0;
@@ -263,7 +280,15 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             }
             if (node.entry) hint(section(host, '档案正文'), node.entry);
         } else if (model.detail(item.id)?.unlock) hint(section(host, '解锁'), model.detail(item.id).unlock);
-        hint(section(host, node.category === 'part' ? '进化点' : '研究量'), `${node.cost ?? '—'}，按每年的「${node.meter || '科研产出'}」累计`);
+        // 花费：研究与动工的按每年产出累计；花进化点的部件买下即时生效，摆的是此刻的价钱（便宜的血统线八折之后）。
+        // 已经长在身上的部件不再标价。
+        const buy = node.mode === 'buy';
+        if (buy && known.has(node.id)) hint(section(host, '进化点'), '已经长在这个种族身上。');
+        else {
+            hint(section(host, buy ? '进化点' : '研究量'), buy
+                ? `${priceOf(tree, item.id) ?? node.cost ?? '—'} 点，买下即时生效`
+                : `${node.cost ?? '—'}，按每年的「${node.meter || '科研产出'}」累计`);
+        }
         const project = tree.科研.在研[item.id];
         if (project) {
             hint(host, `在研：${Math.round(project.进度)} / ${project.花费}${project.已提升 ? '，已经提升过' : ''}`);
@@ -271,10 +296,42 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             const start = button('立项', () => found(item.id), 'jh-action jh-primary');
             start.dataset.focusKey = 'found';
             actions.append(start);
+        } else if (item.status === 'buy') {
+            const start = button('购买', () => bought(item.id), 'jh-action jh-primary');
+            start.dataset.focusKey = 'found';
+            // 买不起的那一颗灰着，鼠标停上去看得见还差多少。
+            const have = Number(tree.科研.进化点) || 0;
+            const short = (priceOf(tree, item.id) ?? 0) - have;
+            if (short > 0) {
+                const why = `还差 ${short} 点进化点：手上只有 ${have} 点。日子往前走就攒。`;
+                start.disabled = true;
+                start.title = why;
+                hint(host, why);
+            }
+            actions.append(start);
+        } else if (item.status === 'queued') {
+            const why = Engine.holdWhy(index, tree, item.id);
+            hint(host, `排着队：「${why.lane}」那条线上已经有一项在研（${why.rivals.join('、')}）。等它做完，这一件就能立项。`);
+        } else if (item.status === 'event') {
+            hint(host, '这一件靠事件取得：剧情里当真取得的时候，由叙事申报完成，不立项。');
         } else if (item.status === 'locked') {
-            hint(host, node.mode === 'event' || node.conditions.length ? '这一件靠事件取得，由叙事申报。' : '前置或阶位门还没满足。');
+            hint(host, heldText(Engine.holdWhy(index, tree, item.id), node));
         }
         offerGrow();
+    }
+
+    // 没放开的东西是被什么挡着的：照实说，缺哪一件、差几件、等谁。
+    function heldText(why, node) {
+        const missing = why.missing ? `还差前置：${why.missing.map(group => group.join(' 或 ')).join('、')}。` : '';
+        if (why.hold === 'requires') return missing;
+        if (why.hold === 'tier') return `过不了阶位门：进第 ${why.tier} 阶之前，要先掌握上一阶的 ${why.need} 件，现在 ${why.have} 件。`;
+        if (why.hold === 'form') return `这一件是「${why.owner}」独占的，这一局的形态研究不了。`;
+        if (why.hold === 'adapt') return `这是「${why.home}」的环境特化：${why.origin}的种族只认自己家园的那一条「${why.owner}」。`;
+        if (why.hold === 'lost') return '这件已经失传，废土里造不出来；等复兴之后照旧世界的痕迹找回。';
+        if (why.hold === 'kind') return `${missing}这一件靠事件取得，由叙事在剧情里当真取得时申报。`;
+        if (why.hold === 'scope') return '不在这个时代的范围里。';
+        if (why.hold === 'busy') return `「${why.lane}」那条线上已经有一项在研（${why.rivals.join('、')}）。`;
+        return '眼下还立不了项。';
     }
 
     // 盘上最后选中的那个树上的节点（工坊分支挂上来的不算）：创意工坊从它长一支分支时用。
@@ -287,15 +344,25 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         const card = element('article', '', 'jh-sprout');
         const parent = index.byId.get(sprout.父节点)?.name ?? model.tree.科研.$新枝[sprout.父节点]?.名称 ?? sprout.父节点;
         const effects = effectText(sprout.效果, index);
+        // 部件花进化点，别的芽在史前幕拿口粮换。
+        const part = sprout.类型 === '部件';
+        const price = part ? Number(Engine.EVOLUTION.sprout) : 0;
+        const have = Number(model.tree.科研.进化点) || 0;
         card.append(
             element('strong', sprout.名称),
             element('span', `${key} · ${sprout.类型}${sprout.小类 ? ' · ' + sprout.小类 : ''} · 挂在「${parent}」下 · ${sprout.提出纪年 || '开局'}提出`, 'jh-sprout-note'),
             element('p', sprout.缘起, 'jh-sprout-line'),
             element('p', sprout.说明 + (effects ? `（${effects}）` : ''), 'jh-sprout-line'),
         );
+        if (part) card.append(element('p', `留下要 ${price} 点进化点，手上 ${have} 点。`, 'jh-sprout-line'));
         const buttons = element('div', '', 'jh-sprout-actions');
         const keep = button('留下', () => operate('留芽', key, sprout.名称), 'jh-action jh-primary');
         keep.dataset.focusKey = 'keep-' + key;
+        // 进化点不够的留下灰着，芽还在，攒够了再留。
+        if (part && have < price) {
+            keep.disabled = true;
+            keep.title = `还差 ${price - have} 点进化点。`;
+        }
         const drop = button('丢下', () => operate('弃芽', key, sprout.名称), 'jh-action');
         drop.dataset.focusKey = 'drop-' + key;
         buttons.append(keep, drop);
@@ -487,6 +554,14 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         return act([{ op: 'replace', path: '/科研/申报/立项', value: [id] }], [Engine.directive('立项', id), PROJECT_NOTE], `已立项「${name}」`);
     }
 
+    // 买一件部件：经 MVU 递进申报，进化点当场扣、部件当场长成；指令填进输入框，随玩家的话进聊天记录。
+    function bought(id) {
+        const name = index.byId.get(id)?.name ?? id;
+        const price = priceOf(model.tree, id);
+        return act([{ op: 'replace', path: '/科研/申报/购买', value: [id] }], [Engine.directive('购买', id), PURCHASE_NOTE],
+            `已买下「${name}」，花 ${price ?? '—'} 点进化点`);
+    }
+
     function operate(kind, key, name) {
         const verb = kind === '留芽' ? '已留下' : '已丢下';
         return act([{ op: 'replace', path: '/科研/$操作', value: [{ 操作: kind, 芽: key }] }], Engine.directive(kind, key), `${verb}「${name}」`);
@@ -617,7 +692,8 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                         <footer class="jh-legend">
                             <span><i class="jh-dot is-learned"></i>已掌握</span>
                             <span><i class="jh-dot is-active"></i>在研</span>
-                            <span><i class="jh-dot is-ready"></i>可立项</span>
+                            <span><i class="jh-dot is-ready"></i>可立项／可购买</span>
+                            <span><i class="jh-dot is-queued"></i>排队</span>
                             <span><i class="jh-dot is-event"></i>等事件</span>
                             <span><i class="jh-dot is-grown"></i>新枝</span>
                             <span><i class="jh-dot is-workshop"></i>工坊</span>

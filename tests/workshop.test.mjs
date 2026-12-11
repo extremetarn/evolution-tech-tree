@@ -228,15 +228,28 @@ test('结算：科技与思想照常立项、研究、完成', () => {
     assert.equal(ready(later).includes(WS.kiln2), true);
 });
 
-test('部件：不走研究，靠叙事申报取得', () => {
+test('部件：不走研究，花进化点买——申报完成也认，钱照扣', () => {
     const tribal = openAt(index, 'tribal');
     const g = grafted(withBranch(tribal));
     assert.equal(ready(tribal).includes(WS.fin), false);
-    assert.deepEqual(rejected(round(g, withBranch(tribal), { 立项: [WS.fin] })), ['立项「试用鳍」未受理：这一件靠事件取得，不走研究。']);
+    assert.deepEqual(rejected(round(g, withBranch(tribal), { 立项: [WS.fin] })), ['立项「试用鳍」未受理：这一件花进化点买，不立项，申报购买或由玩家点「购买」。']);
+    // 部件列在可购买里，带着价钱；开局没用完的进化点（这一局 350 点）带进来了。
+    const listed = settle(g, withBranch(tribal)).state;
+    assert.ok(listed.科研.可购买.some(item => item.ID === WS.fin && item.花费 === 30));
+    const board = eraBoard(g, null, listed);
+    assert.equal(board.nodes.find(item => item.id === WS.fin)?.status, 'buy');
+    assert.equal(listed.科研.进化点, 350);
     const bought = round(g, withBranch(tribal), { 完成: [WS.fin] });
     assert.deepEqual(rejected(bought), []);
-    assert.ok(bought.state.科研.$已掌握.includes(WS.fin));
+    // 买下的记在种族名下，是永久的种子；这一回攒了 50，花掉 30。
+    assert.ok(bought.state.种族.$已掌握.includes(WS.fin));
     assert.deepEqual(bought.state.科研.上回.完成, ['试用鳍']);
+    assert.equal(bought.state.科研.进化点, 370);
+    assert.equal(bought.state.种族.特性.速度, 3, '工坊部件的能力算进六项：尾线两阶各一点，加上试用鳍的一点');
+    // 再买一次不收钱：已经长在这个种族身上了。
+    const again = round(g, bought.state, { 完成: [WS.fin], 购买: [WS.fin] });
+    assert.deepEqual(rejected(again), []);
+    assert.equal(again.state.科研.进化点, 370 + 50);
     // 定种之后部件长在种族泳道上；换了时代，生命萌芽的那件就不在范围里了。
     const settled = settle(index, seed(), { directives: openDirective(sample()) }).state;
     const both = checkBranch({
@@ -248,15 +261,19 @@ test('部件：不走研究，靠叙事申报取得', () => {
     const tree2 = withBranch(settled, { [ID]: branchState(ID, 1, both) });
     const g2 = grafted(tree2);
     assert.equal(ready(settle(g2, tree2).state).includes(WS.fin), false);
+    assert.deepEqual(settle(g2, tree2).state.科研.可购买.map(item => [item.ID, item.花费]), [[gene, 60]]);
     assert.deepEqual(rejected(round(g2, tree2, { 完成: [gene, WS.fin] })), ['完成「试用鳍」未受理：不在定居的范围里。']);
-    assert.ok(round(g2, tree2, { 完成: [gene] }).state.科研.$已掌握.includes(gene));
+    assert.ok(round(g2, tree2, { 完成: [gene] }).state.种族.$已掌握.includes(gene));
+    // 文明幕不攒进化点：只剩开局没用完的那一池，花一点少一点。
+    assert.equal(settled.科研.进化点, 775);
+    assert.equal(round(g2, tree2, { 完成: [gene] }).state.科研.进化点, 715);
     // 分支内以前一件部件为前置的，前一件没取得就不收。
     const chain = branchState(ID, 1, checkBranch({ ...pkg(), nodes: [pkg().nodes[3], { ...pkg().nodes[3], id: 'fin2', name: '第二片鳍', requires: [['fin']] }] }, contract));
     const g3 = grafted(withBranch(tribal, { [ID]: chain }));
     assert.deepEqual(rejected(round(g3, withBranch(tribal, { [ID]: chain }), { 完成: [`ws-${ID}-fin2`] })), ['完成「第二片鳍」未受理：前置还没满足。']);
     // 前一件取得了，后一件就收。
     const chainTree = round(g3, withBranch(tribal, { [ID]: chain }), { 完成: [WS.fin] }).state;
-    assert.ok(round(g3, chainTree, { 完成: [`ws-${ID}-fin2`] }).state.科研.$已掌握.includes(`ws-${ID}-fin2`));
+    assert.ok(round(g3, chainTree, { 完成: [`ws-${ID}-fin2`] }).state.种族.$已掌握.includes(`ws-${ID}-fin2`));
 });
 
 test('出路与开局基线不算工坊', () => {
@@ -302,9 +319,9 @@ test('停用：树上已经没有的工坊节点从这一局里移除', () => {
     assert.equal(disabled.state.文明.资源.科研产出, 460);
     assert.equal(ready(disabled.state).some(id => id.startsWith('ws-')), false);
     assert.deepEqual(disabled.log, [{ level: 'info', text: '有 3 件东西已经不在树上了（停用的工坊分支），从这一局里移除。' }]);
-    // 清掉的东西在写回的清单里；工坊清单本身引擎不写——它是插件写进变量树的。
+    // 清掉的东西在写回的清单里；修正变了，推进力跟着重算，也写回。工坊清单本身引擎不写——它是插件写进变量树的。
     const paths = diff(state, disabled.state).map(write => write.path.join('/')).sort();
-    assert.deepEqual(paths, ['科研/在研', '科研/$已掌握', '科研/$日志', '文明/修正', '文明/资源'].sort());
+    assert.deepEqual(paths, ['科研/在研', '科研/$已掌握', '科研/$日志', '文明/修正', '文明/资源', '文明/推进力'].sort());
     // 没停用的不记这一笔。
     assert.deepEqual(settle(g, state).log, []);
 });

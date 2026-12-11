@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { indexCatalog, openDirective, settle } from '../engine.mjs';
+import { holdWhy, indexCatalog, nodeStates, openDirective, queuedOf, settle } from '../engine.mjs';
 import { CARD, eraBoard } from '../era.mjs';
 import { cardBuild } from '../catalog.mjs';
 import { appendDirective, owns, patchText } from '../mvu-link.mjs';
@@ -95,6 +95,107 @@ test('盘面：读不出时代时是空的', () => {
     assert.deepEqual(board.exits, []);
 });
 
+// 草原上的一族（家园是温带草原，环境特化是疾风之足）在某个时代的一笔开局。
+// 生命萌芽里不挑部件、不定过往；部落起带着挑中的灵耳与一句哲学，定居起另带头一样造物。
+function openedAt(era) {
+    const later = era !== 'protoplasm' && era !== 'awakening';
+    return settle(index, read('../../02-开场白与向导/初始变量.json'), { directives: openDirective({
+        era, mode: '文明意志',
+        race: {
+            name: '霜耳族', origin: 'steppe', diet: '杂食',
+            ...(later ? {
+                parts: ['bio_ear_1'], philosophy: { name: '雪中不弃', text: '靠互相取暖活下来的民族，相信没有人该被丢在雪里', effect: '稳定' },
+                ...(era === 'tribal' ? {} : { craft: { name: '火种罐', text: '封着火种的陶罐，搬一回家就把火带上' } }),
+            } : {}),
+        },
+        civ: { name: '河阳', home: '河湾', focus: '求真', record: [] },
+        social: '部落联盟',
+    }) }).state;
+}
+const germ = () => openedAt('protoplasm');
+
+test('盘面：前置都亮了、只差这条泳道空出来，是排队不是未放开', () => {
+    // 古典开局带着航海术与占星术：天文导航的两件前置都亮着，开局就能立项。
+    const opening = openedAt('classical');
+    assert.equal(boardOf(opening).nodes.find(node => node.id === 'tech_celestial_navigation').status, 'ready');
+    // 科技线上立了炼铁术、市政线上立了政治哲学；两条线各只有一项在研。
+    const state = act(opening, { 申报: { ...opening.科研.申报, 立项: ['tech_iron_working', 'civic_political_philosophy'] } });
+    assert.deepEqual(Object.keys(state.科研.在研).sort(), ['civic_political_philosophy', 'tech_iron_working']);
+    const board = boardOf(state);
+    const byId = Object.fromEntries(board.nodes.map(node => [node.id, node]));
+    assert.equal(byId.tech_iron_working.status, 'active');
+    assert.equal(byId.tech_celestial_navigation.status, 'queued');
+    assert.equal(byId.tech_currency.status, 'queued');
+    assert.equal(byId.civic_games_recreation.status, 'queued');
+    assert.deepEqual(byId.tech_celestial_navigation.requires, [['tech_sailing'], ['tech_astrology']]);
+    assert.deepEqual(nodeStates(index, state).get('tech_celestial_navigation'), 'queued');
+    // 排着队的只差泳道：说清是哪条线、线上是谁。
+    assert.deepEqual(holdWhy(index, state, 'tech_celestial_navigation'), { hold: 'busy', lane: '科技', rivals: ['炼铁术'] });
+    assert.deepEqual(holdWhy(index, state, 'civic_games_recreation'), { hold: 'busy', lane: '市政', rivals: ['政治哲学'] });
+    assert.deepEqual(holdWhy(index, state, 'tech_iron_working'), { hold: 'active' });
+    assert.deepEqual(queuedOf(index, state).map(item => [item.name, item.lane, item.rivals]).sort(), [
+        ['天文导航', '科技', ['炼铁术']], ['工程', '科技', ['炼铁术']], ['戏剧和诗歌', '市政', ['政治哲学']], ['货币', '科技', ['炼铁术']], ['骑马', '科技', ['炼铁术']],
+        ['造船术', '科技', ['炼铁术']], ['游戏和娱乐', '市政', ['政治哲学']],
+    ].sort());
+    // 可立项里没有它们；常驻文字里另起一行说在排队。
+    assert.deepEqual(state.科研.可立项, []);
+    const text = residentTexts(index, details, state)['当前科研'];
+    assert.match(text, /\n可立项：无\n排着队，等泳道空出来就能立项：科技线上是炼铁术——工程〔tech_engineering〕、货币〔tech_currency〕、骑马〔tech_horseback_riding〕、天文导航〔tech_celestial_navigation〕、造船术〔tech_shipbuilding〕；市政线上是政治哲学——戏剧和诗歌〔civic_drama_poetry〕、游戏和娱乐〔civic_games_recreation〕。\n进化点：手上有 780 点。物种定了型，不再攒，花一点少一点。\n/);
+    // 炼铁术做完，科技线上的就排到了：天文导航回到可立项。
+    let later = state;
+    for (let year = 0; year < 3; year++) later = round(later);
+    assert.ok(!('tech_iron_working' in later.科研.在研));
+    assert.equal(boardOf(later).nodes.find(node => node.id === 'tech_celestial_navigation').status, 'ready');
+    assert.deepEqual(holdWhy(index, later, 'tech_celestial_navigation'), { hold: '' });
+    assert.ok(queuedOf(index, later).every(item => item.lane !== '科技'), '科技线上没有人排队了');
+});
+
+test('盘面：没放开的每一件都说得出是被什么挡着的', () => {
+    // 缺前置：说清缺哪一件。
+    assert.deepEqual(holdWhy(index, base(), 'tech_pottery'), { hold: 'requires', missing: [['用火']] });
+    assert.deepEqual(holdWhy(index, base(), '没有这件'), { hold: 'scope' });
+    // 生命萌芽里的部件：这个种族认的只有自己家园的那条环境特化，别的说清属于哪个家园。
+    const cell = germ();
+    assert.deepEqual(holdWhy(index, cell, 'bio_adapt_arboreal'), { hold: 'adapt', home: '温带森林', origin: '温带草原', owner: '疾风之足' });
+    assert.deepEqual(holdWhy(index, cell, 'bio_adapt_runner'), { hold: 'requires', missing: [['四足']] });
+    assert.deepEqual(holdWhy(index, cell, 'bio_ear_1'), { hold: 'requires', missing: [['两侧对称']] });
+    assert.deepEqual(holdWhy(index, cell, 'bio_multicell'), { hold: 'buy' });
+    // 盘上二十五件：单细胞已掌握，多细胞买得了，其余二十三件各带着缘由。
+    const board = boardOf(cell);
+    assert.deepEqual(board.lanes.map(lane => lane.code), ['ADAPT', 'BLOOD', 'TRUNK']);
+    assert.equal(board.nodes.length, 25);
+    const byId = Object.fromEntries(board.nodes.map(node => [node.id, node]));
+    assert.deepEqual([byId.bio_cell.status, byId.bio_multicell.status, byId.bio_ear_1.status], ['learned', 'buy', 'locked']);
+    assertSpaced(board);
+    const reasons = board.nodes.filter(node => node.status === 'locked').map(node => holdWhy(index, cell, node.id).hold).sort();
+    assert.deepEqual(reasons, [...Array(6).fill('adapt'), ...Array(17).fill('requires')]);
+    // 星际：阶位门说清第几阶、要几件、有几件；形态独占的说清是哪种形态；靠事件取得的也看前置。
+    const stars = openedAt('interstellar');
+    assert.deepEqual(holdWhy(index, stars, 'hyper_drive_2'), { hold: 'tier', tier: 2, need: 1, have: 0, total: 19 });
+    assert.deepEqual(holdWhy(index, stars, 'hive_node'), { hold: 'form', owner: '蜂群' });
+    const waits = boardOf(stars).nodes.filter(node => node.status === 'locked').map(node => holdWhy(index, stars, node.id));
+    assert.deepEqual([...new Set(waits.map(item => item.hold))].sort(), ['form', 'kind', 'requires', 'tier']);
+    assert.ok(waits.filter(item => item.hold === 'kind').every(item => item.missing?.length >= 1), '靠事件取得而未放开的，都列得出还差的前置');
+    assert.ok(waits.filter(item => item.hold === 'requires').every(item => item.missing?.length >= 1));
+    assert.ok(waits.filter(item => item.hold === 'tier').every(item => item.tier >= 2 && item.need >= 1));
+});
+
+test('盘面：哪一朝的盘上，凡前置齐了的，不是能动手就是有别的缘由', () => {
+    // 一朝一朝开局：盘上「未放开」的，前置里至少差一组，或者缘由不在前置上（阶位门、形态、别的家园的环境特化）。
+    for (const { id } of index.eras.values()) {
+        if (id === 'ascension') continue;
+        const state = openedAt(id);
+        assert.equal(state.科研.$时代, id, `${id} 开局落不下来`);
+        const mastered = new Set([...state.科研.$已掌握, ...state.种族.$已掌握]);
+        for (const node of boardOf(state).nodes) {
+            if (node.status !== 'locked') continue;
+            const why = holdWhy(index, state, node.id);
+            const met = node.requires.every(group => group.some(ref => mastered.has(ref)));
+            assert.ok(!met || !['requires', 'kind', 'busy', ''].includes(why.hold), `${id} ${node.name} 前置齐了，缘由却是 ${JSON.stringify(why)}`);
+        }
+    }
+});
+
 test('常驻项的文字', () => {
     assert.equal(effectText({ 稳定: 3, 科研: 5, 开放: -2 }, index), '稳定 +3、科研 +5%、开放 -2');
     assert.equal(effectText({}, index), '');
@@ -110,7 +211,8 @@ test('常驻项的文字', () => {
     // 头一行之外先报这个时代的处境：推进力、门槛、走不走得动。
     assert.match(opening['当前科研'], /^【当前科研】（[^\n]*）\n定居｜推进力 \d+／门槛 40｜前进｜纪年 未定（从开局算起 0 年）\n在研：无\n可立项：\n- 用火〔seam_fire〕（科技）：把火种留在营地/);
     assert.match(opening['当前科研'], /\n- 石器〔seam_stone_tools〕（科技）：打制石器/);
-    assert.match(opening['当前科研'], /\n上回：没有值得记的事\n至此 纪年未定，从开局算起 0 年。$/);
+    // 开局没用完的进化点带在身上；文明幕里物种定了型，不再攒，也没有买得了的部件。
+    assert.match(opening['当前科研'], /\n进化点：手上有 775 点。物种定了型，不再攒，花一点少一点。\n上回：没有值得记的事\n至此 纪年未定，从开局算起 0 年。$/);
     assert.match(opening['种族与文化'], /^【种族与文化】.*\n茸耳族｜温带森林｜杂食：/);
     // 样貌是整张种族卡：挑定的耳朵，加上没进化的槽位各自的默认样子。
     assert.match(opening['种族与文化'], /\n样貌：耳＝兽耳，眼＝圆瞳、普通大小，角＝无，尾＝无，翼＝无，手＝普通的手，肤纹＝光滑，体格＝匀称，色域＝常见的人间色\n/);
@@ -141,15 +243,23 @@ test('常驻项的文字', () => {
     state = round(state, { 立项: ['tech_bronze_working'] });
     const mining = residentTexts(index, details, state)['当前科研'];
     assert.match(mining, /- 铸铜术〔tech_bronze_working〕（科技）｜0 \/ 800｜提升条件：击杀3个蛮族单位｜/);
-    assert.match(mining, /上回：没有值得记的事\n至此 纪年未定，从开局算起 5 年。$/);
+    // 科技线被炼铁术占着：别的一样不缺的排在它后面，列在可立项之外，说清是哪条线、线上是谁。
+    assert.match(mining, /\n排着队，等泳道空出来就能立项：科技线上是铸铜术——畜牧业〔tech_animal_husbandry〕、航海术〔tech_sailing〕、轮子〔tech_the_wheel〕、砌砖〔tech_masonry〕、用火〔seam_fire〕。\n进化点：手上有 775 点。物种定了型，不再攒，花一点少一点。\n上回：没有值得记的事\n至此 纪年未定，从开局算起 5 年。$/);
     // 超过十二件的：多出的逐个列名字，不折成「另有几件」。
     const crowded = structuredClone(state);
     crowded.科研.可立项 = Array.from({ length: 15 }, (_, at) => ({ ID: 'x' + at, 名称: '东西' + at, 类别: '科技' }));
     crowded.科研.$新枝 = Object.fromEntries(Array.from({ length: 14 }, (_, at) => ['枝' + (at + 1), { ...council, 名称: '制度' + at, 阶段: '长成' }]));
     const full = residentTexts(index, details, crowded);
-    assert.match(full['当前科研'], /\n- 东西11〔x11〕（科技）\n- 其余只列名字：东西12、东西13、东西14。\n上回：/);
+    assert.match(full['当前科研'], /\n- 东西11〔x11〕（科技）\n- 其余只列名字：东西12、东西13、东西14。\n排着队，等泳道空出来就能立项：/);
     assert.match(full['种族与文化'], /\n- 制度11（制度）：各族长老围火塘议事（稳定 \+3）\n- 其余只列名字：制度12、制度13。$/);
     assert.doesNotMatch(full['当前科研'] + full['种族与文化'], /另有/);
+
+    // 生命萌芽：进化点从零攒起，日子往前走一段岁月就攒，剧情里占了来由的报进申报；买得了的部件带着价钱。
+    const early = residentTexts(index, details, germ())['当前科研'];
+    assert.match(early, /\n在研：无\n可立项：无\n进化点：手上有 0 点。日子往前走就攒，一段岁月 50 点；这一回的剧情里占了来由的（进食 \+10、活下来 \+15、结群 \+15、迁到新的地形 \+20），报进「科研\.申报\.进化」，每样再加。同一场戏里日子不动就不攒。\n可购买（花进化点，买下即时生效）：\n- 多细胞〔bio_multicell〕（主干）15 点进化点：[^\n]+\n上回：没有值得记的事\n至此 纪年未定，从开局算起 0 年。$/);
+    const aged = residentTexts(index, details, round(germ(), { 进化: ['进食', '结群'] }))['当前科研'];
+    assert.match(aged, /\n进化点：手上有 75 点。日子往前走就攒，一段岁月 50 点；/);
+    assert.match(aged, /\n上回：攒下 75 点进化点（进食、结群），手上有 75 点。\n至此 纪年未定，从开局算起 1 年。$/);
     assert.deepEqual(residentTexts(index, details, {}), {});
     assert.deepEqual(residentTexts(index, details, null), {});
 });

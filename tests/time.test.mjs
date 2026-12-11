@@ -51,10 +51,34 @@ const events = st => st.科研.上回.事件;
 test('开局时钟：元年元月元日，岁数从零起', () => {
     const st = run(seed(), { directives: openDirective(read('开局样例.json')) });
     assert.deepEqual(st.文明.年月日, { 年: 1, 月: 1, 日: 1 });
-    assert.equal(st.文明.$上次, null, '还没记下上一回的日子，头一回按一年走');
+    assert.equal(st.文明.$上次, null, '还没记下上一回的日子：头一回从开局那一天起算');
     assert.equal(st.科研.$岁, 0);
     assert.equal(st.科研.$停时, 0);
     assert.equal(st.科研.上轮, undefined, '旧档里那个按轮计数的字段已经摘掉');
+});
+
+test('落笔后的头一回：从开局那一天起算，至少一年', () => {
+    const opened = run(seed(), { directives: openDirective(read('开局样例.json')) });
+    // 日子没动：照一年走，开场那一段总得往前走一走。
+    const still = round(structuredClone(opened));
+    assert.equal(still.科研.$岁, 1);
+    assert.equal(still.科研.$停时, 0);
+    assert.deepEqual(still.文明.$上次, { 年: 1, 月: 1, 日: 1 });
+    // 拨了两年就是两年。
+    const two = round(at(structuredClone(opened), { 年: 3, 月: 1, 日: 1 }));
+    assert.equal(two.科研.$岁, 2);
+    assert.ok(events(two).includes('这一回过去了 2 年。'));
+    // 一开笔就跨过一亿年（生命萌芽的一段岁月）：照一亿年算，上了亿的照进位说。
+    const eon = round(at(structuredClone(opened), { 年: 100000001, 月: 1, 日: 1 }));
+    assert.equal(eon.科研.$岁, 100000000);
+    assert.ok(events(eon).includes('这一回过去了 1亿 年。'));
+    // 头一回就写到别的纪年里去了（年倒回去）：照一年走。
+    const back = round(at(structuredClone(opened), { 年: 1, 月: 1, 日: 1 }));
+    assert.equal(back.科研.$岁, 1);
+    // 头一回过去之后，照上一回读到的日子算：同一回里一天没动就是零。
+    const same = round(structuredClone(two));
+    assert.equal(same.科研.$岁, 2);
+    assert.equal(same.科研.$停时, 1);
 });
 
 test('时间的话：一年以上说年，不到一年说月，同一刻说没有时间过去', () => {

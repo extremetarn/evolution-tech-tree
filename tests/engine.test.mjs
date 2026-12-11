@@ -88,7 +88,7 @@ test('研究循环：立项、推进、完成、效果并进产出', () => {
     assert.deepEqual(ready(first.state), ['seam_language']);
     assert.deepEqual(first.state.科研.上回, { 完成: [], 事件: [] });
     assert.equal(first.state.科研.$轮, 1);
-    assert.deepEqual(first.state.科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' });
+    assert.deepEqual(first.state.科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 购买: [], 进化: [], 破局: '', 末日: '', 复兴: '' });
 
     const second = round(first.state);
     assert.equal(second.state.科研.在研.seam_fire, undefined);
@@ -361,7 +361,7 @@ test('叙事写的数值被夹回范围；旧写法的二元组也认', () => {
     assert.equal(old.state.文明.稳定, 70);
     assert.deepEqual(old.state.科研.$已掌握, ['seam_fire']);
     assert.deepEqual(old.state.科研.上回.完成, ['用火', '石器']);
-    assert.deepEqual(normalize({}).科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 破局: '', 末日: '', 复兴: '' });
+    assert.deepEqual(normalize({}).科研.申报, { 立项: [], 完成: [], 触发: [], 新芽: [], 购买: [], 进化: [], 破局: '', 末日: '', 复兴: '' });
 });
 
 test('只读的界面：解析当前时代、时代范围、盘上的新枝', () => {

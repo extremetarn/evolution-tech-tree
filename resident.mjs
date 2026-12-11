@@ -6,19 +6,21 @@
 // 这一局装着的分支按名字触发的那些条目（档案与详解）不在常驻之列，见 workshop-lore.mjs；它的节点在「当前科研」里
 // 与树上原有的节点同一个写法，不另列。
 
-import { REVIVE_STABLE, STAGNATION_YEARS, ZEROING_PRESSURE, buildMeter, designsOf, predictedForm, resolve } from './engine.mjs';
+import { EVOLUTION, REVIVE_STABLE, STAGNATION_YEARS, ZEROING_PRESSURE, buildMeter, countText, designsOf, predictedForm, queuedOf, resolve } from './engine.mjs';
 
 // 每一项至多列这么多件；多出的只列名字。
 const LIMIT = 12;
 const str = value => (typeof value === 'string' ? value : '');
 const num = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
+// 从开局算起的年数：上了万与亿的照进位写（生命萌芽一段岁月动辄上亿年），不到一位小数点后留一位。
+const years = value => (num(value) >= 1e4 ? countText(num(value)) : String(Math.round(num(value) * 10) / 10));
 
 // 这个时代此刻的处境：往前走、停住了，还是在废土里。叙事每一回都得看见这一行，不然写着写着就忘了门槛冻着。
 // 末尾带上叙事时间：他在哪一年，从开局算起过了多少年。科研与建造都照这个时间走。
 function seasonText(era, civ, research) {
     const gate = num(era.pressure);
     const pressure = num(civ.推进力);
-    const when = `纪年 ${str(civ.纪年) || '未定'}（从开局算起 ${num(research?.$岁)} 年）`;
+    const when = `纪年 ${str(civ.纪年) || '未定'}（从开局算起 ${years(research?.$岁)} 年）`;
     if (civ.状态 === '废土') {
         return `${era.name}｜废土：研究慢一半，推进力连着 ${STAGNATION_YEARS} 年压在 ${ZEROING_PRESSURE} 以下就坠到归零；出路是复兴——稳定回到 ${REVIVE_STABLE}、人口回到坠落时、手里有旧世界的钥匙，三者齐了由玩家确认。${when}`;
     }
@@ -91,6 +93,37 @@ export function researchText(tree, index, details, era) {
         lines.push(`- ${item.名称}〔${item.ID}〕（${item.类别}）${summary ? `：${summary}` : ''}`);
     }
     if (research.可立项.length > LIMIT) lines.push(`- 其余只列名字：${research.可立项.slice(LIMIT).map(item => item.名称).join('、')}。`);
+    // 排着队的：别的一样不缺，只差这条泳道空出来。不列进可立项，叙事不必替它申报；说一声是哪条线、线上是谁。
+    // 同一条线上排着的写在一起，线上是谁只说一遍。
+    const queued = era ? queuedOf(index, tree) : [];
+    if (queued.length) {
+        const groups = new Map();
+        for (const item of queued.slice(0, LIMIT)) {
+            const who = `${item.lane}线上是${item.rivals.join('、')}`;
+            groups.set(who, [...(groups.get(who) ?? []), `${item.name}〔${item.id}〕`]);
+        }
+        const rest = queued.slice(LIMIT);
+        lines.push(`排着队，等泳道空出来就能立项：${[...groups].map(([who, names]) => `${who}——${names.join('、')}`).join('；')}。`
+            + (rest.length ? `其余只列名字：${rest.map(item => item.name).join('、')}。` : ''));
+    }
+    // 进化点与买得了的部件：演化的时候（生命萌芽、部落）与废土里日子往前走就攒；定种之后不攒，只剩手上这一池。
+    const points = num(research.进化点);
+    const sells = Array.isArray(research.可购买) ? research.可购买.filter(item => item && item.ID) : [];
+    if (points || sells.length) {
+        const rate = num(EVOLUTION.base[era?.act]);
+        const sources = Object.entries(EVOLUTION.sources).map(([name, value]) => `${name} +${value}`).join('、');
+        lines.push(rate
+            ? `进化点：手上有 ${points} 点。日子往前走就攒，一段岁月 ${rate} 点；这一回的剧情里占了来由的（${sources}），报进「科研.申报.进化」，每样再加。同一场戏里日子不动就不攒。`
+            : `进化点：手上有 ${points} 点。物种定了型，不再攒，花一点少一点。`);
+        if (sells.length) {
+            lines.push('可购买（花进化点，买下即时生效）：');
+            for (const item of sells.slice(0, LIMIT)) {
+                const summary = details?.get(item.ID)?.summary ?? index.byId.get(item.ID)?.summary;
+                lines.push(`- ${item.名称}〔${item.ID}〕（${item.类别}）${num(item.花费)} 点进化点${summary ? `：${summary}` : ''}`);
+            }
+            if (sells.length > LIMIT) lines.push(`- 其余只列名字：${sells.slice(LIMIT).map(item => `${item.名称} ${num(item.花费)} 点`).join('、')}。`);
+        }
+    }
     // 坠落之后：遗存还能用、造不出来；失传的要等走回那个时代再找回来。叙事照着写废墟与传说。
     const named = ids => ids.slice(0, LIMIT).map(id => `${index.byId.get(id)?.name ?? id}〔${id}〕`).join('、')
         + (ids.length > LIMIT ? `，其余 ${ids.length - LIMIT} 件只列名字` : '');
@@ -101,7 +134,7 @@ export function researchText(tree, index, details, era) {
     }
     const last = [...research.上回.完成.map(name => `完成「${name}」`), ...research.上回.事件];
     lines.push(`上回：${last.length ? last.join('；') : '没有值得记的事'}`);
-    lines.push(`至此 ${str(tree.文明.纪年) || '纪年未定'}，从开局算起 ${research.$岁} 年。`);
+    lines.push(`至此 ${str(tree.文明.纪年) || '纪年未定'}，从开局算起 ${years(research.$岁)} 年。`);
     return lines.join('\n');
 }
 

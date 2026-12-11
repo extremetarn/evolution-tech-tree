@@ -2219,8 +2219,15 @@
     background: #15304d;
 }
 
+.jh-dot.is-buy,
 .jh-dot.is-ready {
     border-color: var(--stt-accent);
+}
+
+/* 排队：别的一样不缺，只差这条泳道空出来。虚线的暖色，与等事件的紫虚线分开。 */
+.jh-dot.is-queued {
+    border-color: #d9995a;
+    border-style: dashed;
 }
 
 .jh-dot.is-event {
@@ -2273,6 +2280,7 @@
     color: var(--stt-green);
 }
 
+.jh-inspector-title .jh-status.is-buy,
 .jh-inspector-title .jh-status.is-ready {
     border-color: var(--stt-accent);
     color: #cfeaff;

@@ -109,6 +109,9 @@ test('落笔：定居、文明意志、茸耳族的一局', () => {
     assert.match(科研.$令牌, /^[0-9a-f]{32}$/);
     assert.deepEqual([科研.在研, 科研.新芽], [{}, {}]);
     assert.deepEqual(科研.可立项.map(item => item.ID), ['seam_fire', 'seam_stone_tools', 'seam_language']);
+    // 定种之后主干与血统线都不在范围里：没有买得了的部件。开局没用完的进化点带进这一局。
+    assert.deepEqual(科研.可购买, []);
+    assert.equal(科研.进化点, OPENING.points - 25);
     assert.deepEqual(科研.$新枝.枝1, {
         类型: '思想', 小类: '哲学发展', 名称: '雪中不弃', 父节点: 'bio_ear_1', 缘起: '第一个长冬，族里把最后一点柴火留给了最弱的病人',
         说明: '靠互相取暖活下来的民族，相信没有人该被丢在雪里', 效果: { 稳定: 3 }, 留于纪年: '开局之前', 时代: 'tribal', 种子: true, 阶段: '长成', 花费: 0,
@@ -121,7 +124,7 @@ test('落笔：定居、文明意志、茸耳族的一局', () => {
     // 给向导预览用的概要：开局的数值、产出与修正，和手上已有的东西。
     assert.deepEqual(made.facts, {
         era: 'settled', eraName: '定居', act: '文明', kind: 'main', mode: '文明意志', social: '部落联盟',
-        origin: '温带森林', template: '', focus: '求真', lead: '科技', points: 25, pointsMax: OPENING.points,
+        origin: '温带森林', template: '', focus: '求真', lead: '科技', points: 25, pointsMax: OPENING.points, pointsLeft: OPENING.points - 25,
         abilities: { 攻击: 0, 社交: 0, 生命: 0, 速度: 0, 潜行: 1, 感知: 1 },
         looks: 种族.样貌, palette: '毛色：栗棕、浅褐、灰褐；发色：黑、深棕、栗、亚麻、赤褐；瞳色：深棕、榛、墨绿、灰；肤色：白皙、浅褐、小麦',
         kept: 0, relics: 0, lost: 0, line: ['原生质', '觉醒', '部落', '定居'], seeds: ['雪中不弃', '火种罐'],
@@ -480,7 +483,10 @@ test('开局基线：原生质与觉醒，样子是演化出来的', () => {
         race: { name: '', origin: 'tundra', diet: '杂食', template: 'longlived' } });
     assert.deepEqual(cell.log.filter(line => line.level === 'reject'), []);
     const { 文明, 种族, 科研 } = cell.state;
-    assert.equal(种族.$已掌握.length, 0);
+    // 单细胞是起点：开局就在了，不必买。别的都还要花进化点长出来，从零攒起。
+    assert.deepEqual(种族.$已掌握, ['bio_cell']);
+    assert.deepEqual(科研.可购买.map(item => item.ID), ['bio_multicell']);
+    assert.equal(科研.进化点, 0);
     assert.deepEqual(种族.样貌, {});
     assert.equal(种族.模板, '长寿');
     assert.equal(种族.种子.length, 0);
