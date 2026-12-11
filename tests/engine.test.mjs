@@ -318,7 +318,7 @@ test('节点状态与出路', () => {
     assert.equal(states.get('bio_ear_1'), 'learned');
     assert.equal(states.get('opp_starfall'), 'locked');
     let progress = exitProgress(index, base());
-    assert.deepEqual(progress, [{ to: 'classical', kind: 'main', name: '古典', lit: false, done: 0, total: 22, label: '主流' }]);
+    assert.deepEqual(progress, [{ to: 'classical', kind: 'main', name: '古典', lit: false, done: 0, total: 22, label: '主流', grants: '', keeps_social: false, marks: [] }]);
 
     const first = round(base(), { 立项: ['seam_fire'] });
     assert.equal(nodeStates(index, first.state).get('seam_fire'), 'active');

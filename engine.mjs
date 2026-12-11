@@ -70,7 +70,7 @@ const BOUNDED_DEFAULT = { 稳定: 50, 开放: 50 };
 const LOG_LINES = 60;
 // 一次至多递交几颗芽。
 const SPROUT_BATCH = 2;
-const DIRECTIVE = /^【科研台·(立项|留芽|弃芽|称号)】[ \t]*(\S+?)[ \t]*$/gm;
+const DIRECTIVE = /^【科研台·(立项|留芽|弃芽|称号|跃迁|新生)】[ \t]*(.+?)[ \t]*$/gm;
 
 // ---------- 读取 ----------
 
@@ -389,6 +389,8 @@ export function normalize(input) {
         文明: { ...plain(source.文明) },
         种族: { ...plain(source.种族) },
         科研: { ...plain(source.科研) },
+        // 扮演者不是引擎算的，但换代要读它：整支原样带着走，不在这里规整，也不进写回的清单。
+        扮演者: clone(plain(source.扮演者)),
     };
     const { 文明, 种族, 科研 } = st;
     文明.时代倾向 = { ...plain(文明.时代倾向) };
@@ -463,6 +465,8 @@ export function normalize(input) {
     科研.$岁 = Math.round(num(科研.$岁) * 10) / 10;
     科研.$停时 = num(科研.$停时);
     科研.$门槛 = num(科研.$门槛);
+    科研.$跃迁 = str(科研.$跃迁);
+    科研.$新生 = str(科研.$新生);
     科研.$时代 = str(科研.$时代);
     科研.$令牌 = str(科研.$令牌);
     return st;
@@ -699,7 +703,11 @@ function exits(index, st, era, mastered) {
         // 复兴与归零由坠落与复兴的规则判定，不在这里亮。停住的时代与废土的门槛都冻着：亮不起来。
         if (st.文明.状态 !== '前进') lit = false;
         const to = back(exit);
-        return { to, kind: exit.kind, name: index.eras.get(to)?.name ?? to, lit, done, total: own.length };
+        return {
+            to, kind: exit.kind, name: index.eras.get(to)?.name ?? to, lit, done, total: own.length,
+            // 跨越那几条要带着走的东西：跳过启航的许可、社会形态留不留、写在出路上的几句话。
+            grants: str(exit.grants), keeps_social: exit.keeps_social === true, marks: strings(exit.marks),
+        };
     });
 }
 
@@ -828,6 +836,152 @@ function rally(index, st, era, note) {
     st.文明.状态 = '前进';
     st.科研.上回.事件.push(`破局：${why}。`);
     return note(`破局：${why}。`, 'info');
+}
+
+// ---------- 跃迁与换代 ----------
+
+// 出路亮起，玩家说一声，文明就往前走一步。只能由玩家的指令触发：叙事照着亮着的出路照抄一行，不算数。
+// 这里只算这一局走得通的那条路；换代怎么算在 nextGeneration，那边不碰在研与科技。
+function jump(index, st, era, note) {
+    const wanted = str(st.科研.$跃迁).trim();
+    if (!wanted) return undefined;
+    if (!era) return note(`跃迁未受理：这一局还没有时代。`, 'reject');
+    if (st.文明.状态 !== '前进') return note(`跃迁未受理：时代${st.文明.状态 === '停滞' ? '停着，先破局' : '是废土，出路是复兴'}。`, 'reject');
+    const master = masteredIds(st);
+    const lit = exits(index, st, era, master).filter(exit => exit.lit);
+    const chosen = lit.find(exit => exit.to === wanted || exit.name === wanted);
+    if (!chosen) {
+        return note(`跃迁未受理：没有叫「${wanted}」的亮着的出路。${lit.length ? `能走的是${lit.map(exit => exit.name).join('、')}。` : '眼下还没有出路亮着。'}`, 'reject');
+    }
+    const target = index.eras.get(chosen.to);
+    if (!target) return note(`跃迁未受理：认不出「${chosen.name}」这个时代。`, 'reject');
+
+    const oldEra = era;
+    // 路上的那一页翻过去：离开纪年记下，新的这一页记下从哪来。
+    walkOf(st, oldEra).离开纪年 = str(st.文明.纪年);
+    // 在研的停着：新时代另开一份清单；在建的奇观巨构不停，照旧建完。
+    st.科研.在研 = {};
+    st.科研.$时代 = target.id;
+    if (!st.科研.$来路.includes(target.id)) st.科研.$来路.push(target.id);
+    walkOf(st, target, oldEra.id).进入纪年 = str(st.文明.纪年);
+    // 社会形态：跨越保留（帝国的舰团还是帝国），歧路与回归换成新家的底色，主流也一样。
+    if (!chosen.keeps_social) st.文明.社会形态 = str(target.social);
+    // 行为卡记一笔：这一页是怎么翻的，哲学的原料就在这里。
+    st.文明.行为卡 ??= {};
+    st.文明.行为卡[target.id] = chosen.kind === 'fork' ? '红' : chosen.kind === 'leap' ? '蓝' : '绿';
+    // 新时代的资源与人口基线：人口往上抬、疆域与军力照新家的规模走，稳定与开放照剧情留下的不动。
+    const scale = scaleOf(index, target);
+    if (num(scale.人口) > num(st.文明.人口)) st.文明.人口 = num(scale.人口);
+    st.文明.疆域 = num(scale.疆域, num(st.文明.疆域));
+    st.文明.军力 = Math.max(num(st.文明.军力), num(scale.军力));
+    // 跃迁到星海，判一次形态：此后类型不再改（formOf 里已经定下的不再重判）。
+    if (index.tendency?.axes?.length && STAR_FORMS.includes(target.id) && !str(st.文明.形态?.类型)) {
+        st.文明.形态 = formOf(index, st, target, tendencyOf(index, st));
+    }
+    st.科研.上回.事件.push(`跃迁：${oldEra.name} → ${target.name}（${EXIT_NAMES[chosen.kind] ?? chosen.kind}）。`);
+    for (const mark of chosen.marks) st.科研.上回.事件.push(mark);
+    st.文明.史记.push(`${target.name}开始于${st.文明.纪年 || '这一年'}。`);
+    st.文明.史记 = st.文明.史记.slice(-12);
+    return note(`跃迁：${oldEra.name} → ${target.name}。`, 'info');
+}
+
+// 换代：换时代、换人，或者两样都换。四种模式各走各的，返回 {actor, questions}：
+// actor 是整支扮演者（文明意志与逐代新人的新生代由调用处填），questions 是给叙事的几个问题。
+export function nextGeneration(index, st, era, mode, note = () => undefined) {
+    const actor = clone(plain(st.扮演者));
+    const out = [];
+    const modeNow = str(mode || actor.模式);
+    actor.模式 = modeNow;
+    if (modeNow === '文明意志') return { actor, questions: [] };
+    const now = { ...plain(actor.当前) };
+    const year = str(st.文明.纪年);
+    const eraName = era?.name ?? str(st.文明.时代);
+    if (modeNow === '轮回者') {
+        // 一世翻篇：把这一生记进历世，下一世先空着，等新名字。
+        const next = num(actor.轮回?.世代, 1) + 1;
+        actor.轮回 ??= {};
+        actor.轮回.世代 = next;
+        actor.轮回.历世 ??= {};
+        actor.轮回.历世[cn(next - 1) + '世'] = { 时代: eraName, 姓名: now.姓名, 身份: now.身份, 死因: now.状态 === '离世' ? '寿终' : '时代落幕' };
+        actor.当前 = {};
+        out.push(`第${cn(next)}世：上一个名字是${now.姓名 || '（无名）'}，${eraName}的这一页翻过去了。新的一生叫什么、出身在哪里？`);
+    } else if (modeNow === '逐代新人') {
+        // 前代进史书，这一代由玩家新建。
+        actor.历代 ??= {};
+        actor.历代[eraName] = { 姓名: now.姓名, 身份: now.身份, 结局: now.状态 === '离世' ? '寿终' : '时代落幕' };
+        actor.当前 = {};
+        out.push(`${eraName}的这一代翻篇了。下一个时代要一个什么样的人？`);
+    } else if (modeNow === '血脉传人') {
+        // 族谱添一代，家训家业照旧；下一代的名字由玩家定。
+        const next = num(actor.血脉?.世代, 1) + 1;
+        actor.血脉 ??= {};
+        actor.血脉.世代 = next;
+        actor.血脉.族谱 ??= {};
+        actor.血脉.族谱[cn(next - 1) + '代'] = { 姓名: now.姓名, 身份: now.身份, 生卒: year, 结局: '时代落幕' };
+        actor.当前 = {};
+        out.push(`第${cn(next)}代传人接棒：上一代是${now.姓名 || '（无名）'}。这一代叫什么、做什么？`);
+    } else if (modeNow === '永生者') {
+        // 不换人，换名字：把这一段收进曾用名，现用名空着等新名字。
+        actor.永生 ??= {};
+        actor.永生.曾用名 ??= {};
+        if (now.姓名) {
+            actor.永生.曾用名[now.姓名] = { 时代: eraName, 身份: now.身份, 起: '', 止: year };
+        }
+        actor.永生.隐退次数 = num(actor.永生.隐退次数) + 1;
+        out.push(`他又消失了一阵子。${now.姓名 || '那个名字'}收进曾用名里，换个名字回来——叫什么？`);
+    }
+    // 铭记册抽一个人：下一个时代问起「我是谁」时，先想起的是他。
+    const remembered = Object.entries(plain(actor.自我之问?.铭记));
+    if (remembered.length && (modeNow === '轮回者' || modeNow === '永生者')) {
+        const pick = remembered[Math.floor(Math.random() * remembered.length)];
+        out.push(`他想起${pick[0]}：${plain(pick[1])?.一句话 || ''}。`);
+    }
+    return { actor, questions: out };
+}
+
+// 新生代落笔：换代之后，玩家（或创建器）递来一份新的角色档案，照它把 扮演者.当前 填上。
+// 档案的写法与开局向导里的一样：name/title/identity/sex/age/skill；血脉传人另外要姓氏与家训照旧。
+export function newPerson(actor, person, mode) {    const next = clone(plain(actor));
+    const modeNow = str(mode || next.模式);
+    next.当前 = {
+        姓名: str(person?.姓名 ?? person?.name), 称谓: str(person?.称谓 ?? person?.title),
+        身份: str(person?.身份 ?? person?.identity), 性别: str(person?.性别 ?? person?.sex),
+        年龄: str(person?.年龄 ?? person?.age), 特长: str(person?.特长 ?? person?.skill),
+        伤病: { 轻重: '无', 明细: [] }, 状态: '在世',
+    };
+    if (modeNow === '永生者') {
+        next.永生 ??= {};
+        next.永生.现用名 = next.当前.姓名;
+    }
+    if (modeNow === '轮回者') {
+        next.轮回 ??= {};
+        next.轮回.世代 = num(next.轮回.世代, 1);
+    }
+    return next;
+}
+
+// 换代之后没人来填：随手造一个。姓名、出身、性别、年龄都从几张短表里挑，
+// 挑出来的东西照样塞进 扮演者.当前，与玩家自己填的一份走同一条路。
+const RANDOM_SURNAMES = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦许何吕施张孔曹严华金魏陶姜谢邹柏水窦章苏潘葛'.split('');
+const RANDOM_GIVEN = ['禾', '砚', '渠', '棠', '石', '青', '朔', '澜', '烬', '昀', '舟', '苇', '犁', '烛', '黍', '樵', '溪', '阿岩', '阿禾', '阿棘', '长庚', '无咎'];
+const RANDOM_ROLE = ['猎人', '织工', '巫医', '石匠', '陶匠', '船工', '守夜人', '教书人', '铁匠', '放牧的人', '记账的人', '采药的人'];
+const RANDOM_SEX = ['女', '男'];
+
+function randomPick(list) {
+    return list[Math.floor(Math.random() * list.length)] ?? list[0];
+}
+
+// 血亲的姓氏留着：血脉传人、逐代新人里同一个家族的人还姓这个。
+export function randomPerson(st, mode) {
+    const family = str(st?.扮演者?.血脉?.姓氏);
+    const surname = mode === '血脉传人' && family ? family : randomPick(RANDOM_SURNAMES);
+    const given = randomPick(RANDOM_GIVEN);
+    return {
+        姓名: surname + given,
+        身份: randomPick(RANDOM_ROLE),
+        性别: randomPick(RANDOM_SEX),
+        年龄: ['十七岁', '十九岁', '二十二岁', '二十六岁', '三十一岁', '三十八岁'][Math.floor(Math.random() * 6)],
+    };
 }
 
 // 图上每个节点的状态：learned 已掌握、active 在研、ready 可立项、event 等事件取得、locked 未放开。
@@ -1318,6 +1472,8 @@ export function settle(index, input, pass = {}) {
 
     for (const item of parseDirectives(pass.directives ?? '')) {
         if (item.kind === '立项') st.科研.申报.立项.push(item.ref);
+        else if (item.kind === '跃迁') st.科研.$跃迁 = item.ref;
+        else if (item.kind === '新生') st.科研.$新生 = item.ref;
         else if (item.kind === '称号') continue;
         else st.科研.$操作.push({ 操作: item.kind, 芽: item.ref });
     }
@@ -1343,6 +1499,39 @@ export function settle(index, input, pass = {}) {
     revive(index, st, era, note);
     rally(index, st, era, note);
     era = eraOf(index, st);
+    // 跃迁：出路亮着，玩家说一声才走。叙事照抄一行不受理——$跃迁 只从玩家的指令里来。
+    let generation = null;
+    if (st.科研.$跃迁) {
+        const before = st.科研.$时代;
+        jump(index, st, era, note);
+        if (st.科研.$时代 !== before) {
+            era = eraOf(index, st);
+            generation = nextGeneration(index, st, era, undefined, note);
+            st.扮演者 = generation.actor;
+            // 换代要问的话落进上回的事件里：下一段叙事照着写新的人。
+            for (const line of generation.questions) st.科研.上回.事件.push(line);
+        }
+        st.科研.$跃迁 = '';
+    }
+    // 新生：换代之后玩家递来一份角色档案（创建器或一行指令），照它落笔。
+    let reborn = null;
+    if (st.科研.$新生) {
+        const raw = parseValue(st.科研.$新生);
+        if (isObject(raw) && str(raw.姓名 ?? raw.name)) {
+            st.扮演者 = newPerson(st.扮演者, raw);
+            reborn = st.扮演者;
+            note(`新生：${st.扮演者.当前.姓名}。`, 'info');
+        } else {
+            note('新生未受理：那一行读不出一份角色档案。', 'reject');
+        }
+        st.科研.$新生 = '';
+    }
+    // 换代之后没人来填：不填就纯随机，下回结算随手造一个，与玩家自己填的走同一条路。
+    if (!reborn && !generation && str(st.扮演者?.模式) && str(st.扮演者.模式) !== '文明意志' && !str(st.扮演者?.当前?.姓名)) {
+        st.扮演者 = newPerson(st.扮演者, randomPerson(st, st.扮演者.模式));
+        reborn = st.扮演者;
+        note(`新生：这一代没有指名，随机落成${st.扮演者.当前.姓名}（${st.扮演者.当前.身份}）。`, 'info');
+    }
 
     const born = Math.round((num(st.科研.$岁) + step) * 10) / 10;
     st.科研.申报.新芽.forEach((raw, position) => {
@@ -1378,7 +1567,7 @@ export function settle(index, input, pass = {}) {
         }
     }
     st.科研.$日志 = log.slice(-LOG_LINES).map(line => `[${LEVEL_NAMES[line.level]}] ${line.text}`);
-    return { state: st, log, opening: actor, questions };
+    return { state: st, log, opening: actor, questions, generation: reborn ? { actor: reborn, questions: generation?.questions ?? [] } : generation };
 }
 
 // 称号：文明给玩家角色的称呼，空着就是凡人。两条来路都从这里过——叙事在变量更新里写（pass.titles：
@@ -1691,6 +1880,14 @@ function historySeed(index, raw, type, subtype, label, taken, bad) {
 
 // 扮演者那一支按模式填。四种个体模式各用自己那一支，其余留空。
 // 称号在开局时空着：它由叙事与玩家在故事里给（settleTitles），不在创建向导里选。
+const GENERATION_NAMES = '零一二三四五六七八九';
+function cn(n) {
+    n = Math.round(Math.abs(num(n, 1)));
+    if (n < 10) return n > 0 ? GENERATION_NAMES.charAt(n) : '零';
+    if (n < 20) return '十' + (n % 10 ? GENERATION_NAMES.charAt(n % 10) : '');
+    if (n < 100) return GENERATION_NAMES.charAt(Math.floor(n / 10)) + '十' + (n % 10 ? GENERATION_NAMES.charAt(n % 10) : '');
+    return String(n);
+}
 function actorOf(source, mode, person, statement, lineage) {
     const actor = isObject(source) ? clone(source) : {};
     actor.模式 = mode;
@@ -1917,7 +2114,9 @@ export function opening(index, input, choices) {
         resources: { ...st.文明.资源 }, bonus: { ...st.文明.修正 },
         research: { count: st.科研.可立项.length, sample: st.科研.可立项.slice(0, 8).map(item => item.名称) },
     };
-    return { errors, fields, state: st, actor: actorOf(input.扮演者, mode, person, statement, lineage), facts };
+    // 扮演者那一支落进这一份状态里：结算与换代都从 st 读它；卡内脚本另有整支写回的一条。
+    st.扮演者 = actorOf(input.扮演者, mode, person, statement, lineage);
+    return { errors, fields, state: st, actor: st.扮演者, facts };
 }
 
 // 哲学挂在哪一件部件下面：挑中的部件里，最打眼的那条线的头一阶。
@@ -2018,7 +2217,7 @@ export const OWNED = [
     ['文明', '幕'], ['文明', '时代'], ['文明', '哲学'], ['文明', '修正'], ['文明', '资源'], ['文明', '出路'],
     ['科研', '在研'], ['科研', '上回'], ['科研', '可立项'], ['科研', '申报'], ['科研', '新芽'],
     ['科研', '$新枝'], ['科研', '$已掌握'], ['科研', '$遗存'], ['科研', '$失传'], ['科研', '$轮'], ['科研', '$时代'],
-    ['科研', '$门槛'], ['科研', '$来路'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
+    ['科研', '$门槛'], ['科研', '$跃迁'], ['科研', '$新生'], ['科研', '$来路'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
 ];
 
 // 结算前后不同的那些路径：引擎维护的整项列出，叙事写的数值被夹回范围时也列出。
