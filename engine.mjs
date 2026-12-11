@@ -462,6 +462,7 @@ export function normalize(input) {
     // 从开局算起的年数（浮点，一位小数）与「日子连着几回没动」的计数：都按叙事时间记。
     科研.$岁 = Math.round(num(科研.$岁) * 10) / 10;
     科研.$停时 = num(科研.$停时);
+    科研.$门槛 = num(科研.$门槛);
     科研.$时代 = str(科研.$时代);
     科研.$令牌 = str(科研.$令牌);
     return st;
@@ -1239,7 +1240,10 @@ function derive(index, st, era) {
     }
     // 奇观与巨构编入这一局之后要建：编入那一刻定下工期与花费，建成之后它的加成才开始算（见 complete）。
     st.科研.可立项 = researchable(index, st, era, mastered).map(node => ({ ID: node.id, 名称: node.name, 类别: node.laneName }));
-    st.文明.出路 = exits(index, st, era, mastered).filter(exit => exit.lit).map(exit => ({ 去向: exit.name, 类型: EXIT_NAMES[exit.kind] ?? exit.kind }));
+    // 出路带上此刻的进度，推进力的门槛另记一笔：状态栏照着画，不必自己再算一遍。
+    st.文明.出路 = exits(index, st, era, mastered).filter(exit => exit.lit)
+        .map(exit => ({ 去向: exit.name, 类型: EXIT_NAMES[exit.kind] ?? exit.kind, 进度: exit.done, 门槛: exit.total }));
+    st.科研.$门槛 = era ? pressureGate(era) : 0;
 }
 
 // 树上已经没有的工坊节点不算数：一支分支停用之后，它那些掌握了、在研的东西跟着走，不在修正与可立项里留着。
@@ -1697,7 +1701,12 @@ function actorOf(source, mode, person, statement, lineage) {
     actor.历代 ??= {};
     actor.自我之问 = { ...plain(actor.自我之问), 称号: '', 称号由来: '', 拒斥的称号: [], 历代称号: [] };
     if (mode === '文明意志') return actor;
-    actor.当前 = { 姓名: person.姓名, 称谓: person.称谓, 身份: person.身份, 年龄: person.年龄, 特长: person.特长, 状态: '在世' };
+    // 伤病是这一身上带着的东西：开局是新伤没有，轻重与明细两栏都由叙事往后写。
+    actor.当前 = {
+        姓名: person.姓名, 称谓: person.称谓, 身份: person.身份, 性别: person.性别,
+        年龄: person.年龄, 特长: person.特长,
+        伤病: { 轻重: '无', 明细: [] }, 状态: '在世',
+    };
     if (mode === '轮回者') {
         actor.轮回.世代 = 1;
         actor.自我之问.自我陈述 = statement;
@@ -1816,8 +1825,8 @@ export function opening(index, input, choices) {
     if (later && !SOCIALS.includes(social)) bad('social', '社会形态要是部落联盟、城邦、君主帝国、封建、神权、共和、财阀、动员国家之一。');
 
     // 角色
-    const person = { 姓名: '', 称谓: '', 身份: '', 年龄: '', 特长: '' };
-    for (const [key, field] of Object.entries({ 姓名: 'name', 称谓: 'title', 身份: 'identity', 年龄: 'age', 特长: 'skill' })) {
+    const person = { 姓名: '', 称谓: '', 身份: '', 性别: '', 年龄: '', 特长: '' };
+    for (const [key, field] of Object.entries({ 姓名: 'name', 称谓: 'title', 身份: 'identity', 性别: 'sex', 年龄: 'age', 特长: 'skill' })) {
         person[key] = str(actor[field]).trim();
         if (person[key].length > 40) bad('actor.profile', `角色档案的「${key}」至多 40 个字。`);
     }
@@ -2009,7 +2018,7 @@ export const OWNED = [
     ['文明', '幕'], ['文明', '时代'], ['文明', '哲学'], ['文明', '修正'], ['文明', '资源'], ['文明', '出路'],
     ['科研', '在研'], ['科研', '上回'], ['科研', '可立项'], ['科研', '申报'], ['科研', '新芽'],
     ['科研', '$新枝'], ['科研', '$已掌握'], ['科研', '$遗存'], ['科研', '$失传'], ['科研', '$轮'], ['科研', '$时代'],
-    ['科研', '$来路'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
+    ['科研', '$门槛'], ['科研', '$来路'], ['科研', '$令牌'], ['科研', '$操作'], ['科研', '$日志'],
 ];
 
 // 结算前后不同的那些路径：引擎维护的整项列出，叙事写的数值被夹回范围时也列出。

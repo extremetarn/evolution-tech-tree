@@ -330,7 +330,7 @@ test('节点状态与出路', () => {
     assert.equal(progress[0].lit, true);
     assert.equal(progress[0].done, 22);
     const settled = settle(index, all);
-    assert.deepEqual(settled.state.文明.出路, [{ 去向: '古典', 类型: '主流' }]);
+    assert.deepEqual(settled.state.文明.出路, [{ 去向: '古典', 类型: '主流', 进度: 22, 门槛: 22 }]);
     // 少一件里程碑就不亮。
     all.科研.$已掌握 = all.科研.$已掌握.filter(id => id !== 'tech_writing');
     assert.equal(exitProgress(index, all)[0].lit, false);

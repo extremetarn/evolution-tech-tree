@@ -276,7 +276,10 @@ test('校验：角色页按扮演模式要的东西', () => {
     const blank = seed().扮演者;
     const reincarnated = open({ mode: '轮回者', actor }).opening;
     assert.equal(reincarnated.模式, '轮回者');
-    assert.deepEqual(reincarnated.当前, { 姓名: '阿芜', 称谓: '', 身份: '猎户的女儿', 年龄: '', 特长: '', 状态: '在世' });
+    assert.deepEqual(reincarnated.当前, {
+        姓名: '阿芜', 称谓: '', 身份: '猎户的女儿', 性别: '', 年龄: '', 特长: '',
+        伤病: { 轻重: '无', 明细: [] }, 状态: '在世',
+    });
     assert.deepEqual(reincarnated.轮回, { 世代: 1, 历世: {} });
     assert.equal(reincarnated.自我之问.自我陈述, '我是记得每一世的那一个');
     // 开局时没有称号：四项都是空的，空着就是凡人。
@@ -285,7 +288,7 @@ test('校验：角色页按扮演模式要的东西', () => {
     assert.deepEqual(reincarnated.永生, blank.永生);
 
     const immortal = open({ mode: '永生者', actor: { name: '澪', statement: '我是那一粒不肯死的细胞' } }).opening;
-    assert.deepEqual(immortal.永生, { 本名: '澪', 现用名: '澪', 隐退次数: 0 });
+    assert.deepEqual(immortal.永生, { 本名: '澪', 现用名: '澪', 隐退次数: 0, 曾用名: {} });
     assert.equal(immortal.自我之问.称号, '');
     assert.deepEqual(immortal.轮回, blank.轮回);
     const heir = open({ mode: '血脉传人', actor: { name: '洛青', title: '长女', skill: '相马', lineage: { family: '洛', motto: '火不灭，家不散' } } }).opening;
