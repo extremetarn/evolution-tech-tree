@@ -37,6 +37,37 @@ export function appendDirective(input, lines) {
     return true;
 }
 
+// 把一份指令填进输入框，替掉同一种指令的旧选择：传一行，或者传一个行数组——指令行打头，后面是跟着它的说明。
+// 同一种指令认 head 起头的行（例如「【科研台·跃迁】」）：框里以它起头的行都算旧选择，先摘掉，
+// 在头一行原来的位置填上这一份，没有旧选择才接在末尾；其余的话与其余指令原样留着，次序也不动。
+// 只认一个选择的指令（跃迁去哪里）用它：连着点了几处，框里留下的、发出去生效的是最后点的那一处。
+// 框里本来就只有这一份、没有别的旧选择时返回 false，不动框。
+export function replaceDirective(input, lines, head) {
+    if (!input || input.disabled || input.readOnly) throw new Error('酒馆输入框现在不可编辑。');
+    const block = Array.isArray(lines) ? lines : [lines];
+    const rows = input.value.split('\n');
+    const old = rows.filter(line => line.trim().startsWith(head));
+    if (old.length === block.length && old.every((line, at) => line === block[at])) return false;
+    const next = [];
+    let placed = false;
+    for (const line of rows) {
+        if (line.trim().startsWith(head)) {
+            if (!placed) next.push(...block);
+            placed = true;
+        } else {
+            next.push(line);
+        }
+    }
+    if (!placed) {
+        // 没有旧选择：接在末尾，前面的话去掉尾巴上的空行再接。
+        while (next.length && !next.at(-1).trim()) next.pop();
+        next.push(...block);
+    }
+    input.value = next.join('\n');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+}
+
 export function createMvuLink() {
     let waiting;
 

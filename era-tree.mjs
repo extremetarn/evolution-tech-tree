@@ -1,10 +1,12 @@
 // 进化科研台 · 时代树
 //
 // 一整棵树摆在面板上：走过的、现在所在、亮着能去的、还没到的，各是一个样子；停住的时代有标记，
-// 坠落与复兴的路另色标出。点一个时代看它的底子——幕、门槛、社会形态、每年产出、里程碑、出路、末日与坠向。
-// 这里只读快照，不写任何变量：走哪一条、现在走还是留下，都由玩家在时代盘上确认。
+// 坠落与复兴的路另色标出。点一个时代看它的底子——幕、门槛、社会形态、每年产出、里程碑、出路、末日与坠向；
+// 点开的是亮着的出路要去的地方，详情里带一枚「跃迁」按钮。这里不写任何变量：按钮只把一行指令填进输入框，
+// 走不走，由玩家把这行话发出去之后结算。
 
 import { exitProgress } from './engine.mjs';
+import { drawLeapBox, leapsTo, leapViews } from './jump.mjs';
 
 // 时代的几种样子，画的时候各是一个类名。
 const KIND_NAMES = { main: '主流', punk: '歧路', wasteland: '废土', ascension: '飞升' };
@@ -50,14 +52,18 @@ function detailLines(index, tree, era, model) {
 
 const str = value => (typeof value === 'string' ? value : '');
 const num = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
-const labelOf = kind => ({ main: '主流 ', fork: '分岔 ', leap: '跨越 ', return: '回归 ', revival: '复兴 ', zeroing: '归零 ' }[kind] ?? '');
+// 出路叫什么：与规则引擎的 EXIT_NAMES 是同一套叫法（时代盘的出路与跃迁的按钮也用它）。
+const labelOf = kind => ({ main: '主流 ', fork: '歧路 ', leap: '跨越 ', return: '回归 ', revival: '复兴 ', zeroing: '归零 ' }[kind] ?? '');
 
 // 树的样子：按幕分节，每一节里的时代照目录的次序排。每个时代带几个标记，画的时候只认这几个。
 export function eraTreeModel(index, tree) {
     const era = tree.科研.$时代 ? index.eras.get(tree.科研.$时代) : null;
     const walked = new Set([...(tree.科研.$来路 ?? []), ...Object.keys(tree.文明.走过的路 ?? {})]);
-    // 亮着的出路指向哪几个时代：那是现在就去得了的地方。
-    const reach = new Set(exitProgress(index, tree).filter(exit => exit.lit).map(exit => exit.to));
+    // 现在这个时代的出路：规则引擎算好的进度（亮不亮在 lit 里），各配上按钮说明。与时代盘的出路是同一份判断。
+    const progress = exitProgress(index, tree);
+    const leaps = leapViews(index, tree, progress);
+    // 亮着的出路指向哪几个时代：那里就是现在就去得了的地方。
+    const reach = new Set(leaps.filter(view => view.can).map(view => view.to));
     const exits = era ? (era.exits ?? []).map(exit => ({ kind: exit.kind, to: exit.to === 'previous' ? backOf(index, era) : exit.to })) : [];
     const rows = new Map();
     for (const item of index.eras.values()) {
@@ -78,7 +84,7 @@ export function eraTreeModel(index, tree) {
         id: act.id, name: act.name,
         eras: (rows.get(act.id) ?? []).sort((first, second) => first.order - second.order),
     })).filter(act => act.eras.length);
-    return { acts, era, byId: new Map([...rows.values()].flat().map(row => [row.id, row])), stalled: tree.文明.状态 === '停滞' };
+    return { acts, era, byId: new Map([...rows.values()].flat().map(row => [row.id, row])), stalled: tree.文明.状态 === '停滞', leaps };
 }
 
 // 废土里的复兴去处：坠落起点的前一个主流时代。与引擎里判复兴用的是同一条线。
@@ -95,7 +101,7 @@ function backOf(index, era) {
 }
 
 // 画：一整棵树（按幕分节、时代一块一块排开），下面是选中那个时代的底子。
-export function createEraTree({ element }) {
+export function createEraTree({ element, leap = () => {} }) {
     let chosen = '';
     let last = null;
     let host = null;
@@ -125,6 +131,7 @@ export function createEraTree({ element }) {
             chosen = chosen === row.id ? '' : row.id;
             drawChips();
             drawSide();
+            if (side) side.scrollTop = 0;
         });
         return box;
     }
@@ -157,6 +164,8 @@ export function createEraTree({ element }) {
         }
         side.dataset.open = 'true';
         side.append(element('h3', era.name, 'jh-era-title'));
+        // 操作紧跟时代名，横屏时也能直接看到本次选择的去向。
+        for (const view of leapsTo(last.leaps, chosen)) drawLeapBox(side, view, { element, leap });
         for (const [name, text] of detailLines(last.index, last.tree, era, last)) {
             const line = element('p', '', 'jh-era-line');
             line.append(element('i', name), element('span', text));

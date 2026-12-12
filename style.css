@@ -1724,13 +1724,95 @@
 .jh-dialog .jh-shell {
     display: grid;
     /* 概况、在研与出路、时代盘、新芽托盘。各行认格不认顺序。 */
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    /* 矮窗口先让托盘内部滚动，仍放不下时整盘可滚，避免托盘盖住标题和图面。 */
+    grid-template-rows: auto auto minmax(180px, 1fr) minmax(80px, auto);
+    overflow: auto;
 }
 
 .jh-dialog .jh-facts { grid-row: 1; }
 .jh-dialog .jh-status { grid-row: 2; }
 .jh-dialog .jh-main { grid-row: 3; }
 .jh-dialog .jh-tray { grid-row: 4; }
+
+/* 手机：概况、在研与出路、时代盘、新芽托盘挤在一屏里，上下排成一列。时代盘至少留着标题栏与一条图面；在研与出路装得下照它的高度，装不下让到还看得见头一块为止，在自己里面滚；托盘跟着让，自己里面滚。 */
+@media (max-width: 760px) {
+    .jh-dialog .jh-shell {
+        --jh-bar: 62px;
+        --jh-graph: clamp(80px, 12dvh, 160px);
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+    }
+
+    .jh-shell > .jh-status {
+        flex: 0 1 auto;
+        min-height: 132px;
+        overflow: auto;
+    }
+
+    /* 有两条可走的出路时，优先把第二个按钮也留在可视区。 */
+    .jh-shell > .jh-status:has(.jh-exit.is-lit ~ .jh-exit.is-lit) {
+        min-height: clamp(144px, 24dvh, 226px);
+    }
+
+    .jh-main {
+        flex: 1 0 calc(var(--jh-bar) + var(--jh-graph));
+    }
+
+    .jh-shell > .jh-tray {
+        min-height: 80px;
+    }
+
+    .jh-dialog .jh-graph {
+        min-height: var(--jh-graph);
+    }
+
+    /* 节点档案打开以后占满时代盘、在研出路与新芽托盘三块地方：收起档案三块都回来。 */
+    .jh-dialog .jh-shell:has(.jh-inspector[data-open="true"]) > .jh-status,
+    .jh-dialog .jh-shell:has(.jh-inspector[data-open="true"]) .jh-tray {
+        display: none;
+    }
+
+    .jh-dialog .jh-shell:has(.jh-inspector[data-open="true"]) .jh-main {
+        flex-basis: 0;
+    }
+}
+
+/* 小屏打开档案时保留可滚动的概况，给档案内容及操作按钮留出空间。 */
+@media (max-width: 760px) and (max-height: 600px) {
+    .jh-shell:has(.jh-inspector[data-open="true"]) > .jh-facts {
+        max-height: 30dvh;
+        overflow: auto;
+    }
+}
+
+/* 手机横屏用整盘滚动，避免在很矮的出路栏里再找按钮。 */
+@media (max-width: 760px) and (max-height: 480px) {
+    .jh-shell > .jh-status {
+        flex-shrink: 0;
+    }
+}
+
+/* 很窄的手机：标题栏里的题目与计数上下排、计数不折行，标题栏才不会高过留给它的那一条。 */
+@media (max-width: 560px) {
+    .jh-dialog .jh-board-name {
+        min-width: 0;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+    }
+
+    .jh-dialog .jh-board-actions {
+        flex: none;
+    }
+
+    .jh-dialog .jh-board-name span {
+        max-width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
 
 .jh-header {
     display: flex;
@@ -2077,21 +2159,21 @@
 }
 
 .jh-exits {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    gap: 6px;
 }
 
+/* 出路一条一小块：头一行是类别、去向、进度与跃迁按钮，底下一行说亮着还差什么。 */
 .jh-exit {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    padding: 3px 11px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 5px 11px;
     border: 1px solid var(--stt-line);
     border-radius: 8px;
     background: var(--stt-panel);
     color: var(--stt-muted);
-    cursor: help;
 }
 
 .jh-exit i {
@@ -2103,9 +2185,42 @@
     color: var(--stt-text);
 }
 
-.jh-exit span {
+.jh-exit-count {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+}
+
+.jh-exit-why {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* 出路那一栏够宽的时候（桌面上）：一块只占一行，说明跟在去向后面，进度与按钮靠右排成一列。栏窄的时候（手机上）照旧两行。 */
+.jh-exits-box {
+    container-type: inline-size;
+}
+
+@container (min-width: 500px) {
+    .jh-exit {
+        grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    }
+
+    .jh-exit-why {
+        order: 1;
+        grid-column: auto;
+        padding-left: 10px;
+        border-left: 1px solid var(--stt-line);
+    }
+
+    .jh-exit-count {
+        order: 2;
+    }
+
+    .jh-exit .jh-leap {
+        order: 3;
+    }
 }
 
 .jh-exit.is-lit {
@@ -2115,6 +2230,54 @@
 
 .jh-exit.is-lit b {
     color: var(--stt-green);
+}
+
+.jh-exit.is-lit .jh-exit-why {
+    color: var(--stt-green);
+    opacity: 0.85;
+}
+
+/* 跃迁的按钮：时代盘的出路与时代树的详情里是同一枚。只把指令填进输入框，发不发由玩家。 */
+.jh-dialog button.jh-leap {
+    min-height: 34px;
+    padding: 3px 13px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.jh-leap-box {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--stt-green);
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px #81e2c466;
+}
+
+.jh-leap-box .jh-leap-route {
+    grid-column: 1 / -1;
+    font-style: normal;
+    font-size: 12px;
+    color: var(--stt-muted);
+}
+
+.jh-leap-box .jh-exit-why {
+    color: var(--stt-green);
+    opacity: 0.85;
+}
+
+/* 出路通到这个时代、却还没亮：同一块，收成平常的描边，只留说明。 */
+.jh-leap-box:not(.is-lit) {
+    border-color: var(--stt-line);
+    box-shadow: none;
+}
+
+.jh-leap-box:not(.is-lit) .jh-exit-why {
+    color: var(--stt-muted);
+    opacity: 1;
 }
 
 .jh-empty {
@@ -2180,7 +2343,7 @@
 .jh-graph {
     position: relative;
     flex: 1 1 auto;
-    min-height: 160px;
+    min-height: 0;
     overflow: hidden;
     touch-action: none;
     background-color: #0b1626;
@@ -4371,15 +4534,15 @@
     color: var(--stt-text);
 }
 
-/* 窄屏：时代树与它的底子上下排，时代一块挨一块地横着走。 */
+/* 窄屏：时代树与它的底子上下排，时代一块挨一块地横着走。详情占它自己要的高度，最多占树的三分之二，留三分之一给时代。 */
 @media (max-width: 760px) {
     .jh-dialog .jh-tree {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr) auto;
+        grid-template-rows: minmax(0, 1fr) fit-content(60%);
     }
 
     .jh-era-side {
-        max-height: 45%;
+        max-height: none;
         border-left: 0;
         border-top: 1px solid var(--stt-line);
     }

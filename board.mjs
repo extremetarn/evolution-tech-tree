@@ -11,6 +11,7 @@
 //   点亮   读最新快照 → 规则引擎算出各节点的状态 → 重画
 //   立项   经 MVU 写进快照，再把指令填进输入框，由玩家随下一句发出
 //   留芽   同上，走的是只有玩家能用的操作通道
+//   跃迁   出路亮着的时候，把一行指令填进输入框，由玩家自己发出；时代换不换，脚本收到之后照规矩结算
 //   长一支 树上原有的节点，档案里有「从这里长一支」：以它为前置，到创意工坊的编写页里长出一个自己的节点
 //
 // 填进输入框的指令随玩家的话进了聊天记录：日后重放、重生成，这一步照样成立。
@@ -26,6 +27,7 @@ import { appendDirective } from './mvu-link.mjs';
 import { changeText, effectText } from './resident.mjs';
 import { createShop } from './shop.mjs';
 import { createDesigners } from './designers.mjs';
+import { drawExit, fillLeap, leapViews } from './jump.mjs';
 
 const TAG = '进化科研台';
 const LOG_LINES = 14;
@@ -163,14 +165,8 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
 
         elements.exits.replaceChildren();
         if (!model.exits.length) elements.exits.append(element('p', '这个时代没有出路。', 'jh-empty'));
-        for (const exit of model.exits) {
-            const box = element('span', '', 'jh-exit' + (exit.lit ? ' is-lit' : ''));
-            box.title = exit.kind === 'main'
-                ? `出路 · ${exit.name}：掌握这个时代 ${Math.round((era.threshold ?? 0) * 100)}% 的东西${era.milestones?.length ? '，并掌握里程碑' : ''}。现在 ${exit.done} / ${exit.total}。`
-                : `${exit.label} → ${exit.name}`;
-            box.append(element('i', exit.label), element('b', exit.name), element('span', `${exit.done} / ${exit.total}`));
-            elements.exits.append(box);
-        }
+        // 出路与时代树的详情共用一份按钮说明：亮着的带一枚跃迁按钮，没亮的写着还差什么。
+        for (const view of leapViews(index, tree, model.exits)) drawExit(elements.exits, view, { element, leap });
     }
 
     function renderBoardbar() {
@@ -567,6 +563,16 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         return act([{ op: 'replace', path: '/科研/$操作', value: [{ 操作: kind, 芽: key }] }], Engine.directive(kind, key), `${verb}「${name}」`);
     }
 
+    // 跃迁只填一行指令，不写变量：出路亮着，玩家把这行话发出去，脚本才换时代。时代盘与时代树的按钮走的是同一个口。
+    function leap(view) {
+        try {
+            notice(fillLeap(document.querySelector('#send_textarea'), view), 6000, true);
+        } catch (error) {
+            console.error(TAG, error);
+            notice('指令没有填进去：' + error.message, 9000, true);
+        }
+    }
+
     // 玩家的操作：经 MVU 写进快照，再把指令填进输入框。
     async function act(patch, lines, done) {
         if (busy) return;
@@ -735,7 +741,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             views: { board: find('#jh-view-board'), tree: find('#jh-view-tree'), shop: find('#jh-view-shop'), design: find('#jh-view-design') },
         };
         graph = createEraGraph(find('.jh-graph'), select);
-        treeView = createEraTree({ element });
+        treeView = createEraTree({ element, leap });
         for (const item of Object.values(elements.views)) {
             item.addEventListener('click', () => void setView(item.dataset.view));
             item.addEventListener('keydown', event => {
