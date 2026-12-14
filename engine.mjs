@@ -165,10 +165,10 @@ const at = (tree, path) => path.reduce((node, key) => (node === null || node ===
 
 // 工坊分支挂在变量树的 科研.$工坊 下：{ 分支编号: { 名, 版本, 作者, 类型, 简介, 说明, 条目, 节点: [行] } }。
 // 行与卡内目录的行同一个写法，编号换成 ws-分支编号-节点编号，分支编号是 12 位小写字母数字。
-// 它是跟着每一局存的数据，每一回结算都要读：启用的分支、节点与整份清单的大小都有上限。
+// 它是跟着每一局存的数据，每一回结算都要读：逐支保留完整内容，单支仍由工坊契约校验。
 const WORKSHOP_ID = /^[a-z0-9]{12}$/;
 const WORKSHOP_PREFIX = 'ws-';
-export const WORKSHOP = { branches: 12, nodes: 240, size: 400000 };
+export const WORKSHOP = { packs: true }; // jinhua-pack-v1
 
 // 工坊分支里的一行合不合形状。
 const rowOk = row => Array.isArray(row) && row.length === 8
@@ -226,17 +226,10 @@ const loreOf = branch => ({
 // 变量树里的工坊清单规范成规定的样子。超出的部分从后面起不要：一支分支都没有节点时也不留。
 export function workshopOf(value) {
     const out = {};
-    let count = 0;
     for (const [id, branch, rows] of branchesOf(value)) {
-        if (Object.keys(out).length >= WORKSHOP.branches) break;
-        const kept = rows.slice(0, WORKSHOP.nodes - count).map(row => [row[0], row[1], row[2], row[3], null, row[5], row[6].map(group => [...group]), bagOf(row[7], id)]);
-        count += kept.length;
+        const kept = rows.map(row => [row[0], row[1], row[2], row[3], null, row[5], row[6].map(group => [...group]), bagOf(row[7], id)]);
         if (!kept.length) continue;
         out[id] = { 名: branch.名, 版本: branch.版本, 作者: branch.作者, 类型: branch.类型, ...loreOf(branch), 节点: kept };
-        if (JSON.stringify(out).length > WORKSHOP.size) {
-            delete out[id];
-            break;
-        }
     }
     return out;
 }
@@ -246,7 +239,7 @@ const sorted = (_key, value) => (isObject(value) ? Object.fromEntries(Object.key
 const same = (first, second) => JSON.stringify(first, sorted) === JSON.stringify(second, sorted);
 
 // 插件写来的一份工坊清单收不收：规范化之后一样不少、一样不改才算合格——哪一支、哪一行、哪一段文字
-// 只要在规范化时被丢掉或截短，就是写得不对。上限也在这里一并守住。
+// 只要在规范化时被丢掉或截短，就是写得不对。
 export function workshopOk(value) {
     return isObject(value) && same(workshopOf(value), value);
 }

@@ -1721,99 +1721,6 @@
     min-height: 0;
 }
 
-.jh-dialog .jh-shell {
-    display: grid;
-    /* 概况、在研与出路、时代盘、新芽托盘。各行认格不认顺序。 */
-    /* 矮窗口先让托盘内部滚动，仍放不下时整盘可滚，避免托盘盖住标题和图面。 */
-    grid-template-rows: auto auto minmax(180px, 1fr) minmax(80px, auto);
-    overflow: auto;
-}
-
-.jh-dialog .jh-facts { grid-row: 1; }
-.jh-dialog .jh-status { grid-row: 2; }
-.jh-dialog .jh-main { grid-row: 3; }
-.jh-dialog .jh-tray { grid-row: 4; }
-
-/* 手机：概况、在研与出路、时代盘、新芽托盘挤在一屏里，上下排成一列。时代盘至少留着标题栏与一条图面；在研与出路装得下照它的高度，装不下让到还看得见头一块为止，在自己里面滚；托盘跟着让，自己里面滚。 */
-@media (max-width: 760px) {
-    .jh-dialog .jh-shell {
-        --jh-bar: 62px;
-        --jh-graph: clamp(80px, 12dvh, 160px);
-        display: flex;
-        flex-direction: column;
-        overflow: auto;
-    }
-
-    .jh-shell > .jh-status {
-        flex: 0 1 auto;
-        min-height: 132px;
-        overflow: auto;
-    }
-
-    /* 有两条可走的出路时，优先把第二个按钮也留在可视区。 */
-    .jh-shell > .jh-status:has(.jh-exit.is-lit ~ .jh-exit.is-lit) {
-        min-height: clamp(144px, 24dvh, 226px);
-    }
-
-    .jh-main {
-        flex: 1 0 calc(var(--jh-bar) + var(--jh-graph));
-    }
-
-    .jh-shell > .jh-tray {
-        min-height: 80px;
-    }
-
-    .jh-dialog .jh-graph {
-        min-height: var(--jh-graph);
-    }
-
-    /* 节点档案打开以后占满时代盘、在研出路与新芽托盘三块地方：收起档案三块都回来。 */
-    .jh-dialog .jh-shell:has(.jh-inspector[data-open="true"]) > .jh-status,
-    .jh-dialog .jh-shell:has(.jh-inspector[data-open="true"]) .jh-tray {
-        display: none;
-    }
-
-    .jh-dialog .jh-shell:has(.jh-inspector[data-open="true"]) .jh-main {
-        flex-basis: 0;
-    }
-}
-
-/* 小屏打开档案时保留可滚动的概况，给档案内容及操作按钮留出空间。 */
-@media (max-width: 760px) and (max-height: 600px) {
-    .jh-shell:has(.jh-inspector[data-open="true"]) > .jh-facts {
-        max-height: 30dvh;
-        overflow: auto;
-    }
-}
-
-/* 手机横屏用整盘滚动，避免在很矮的出路栏里再找按钮。 */
-@media (max-width: 760px) and (max-height: 480px) {
-    .jh-shell > .jh-status {
-        flex-shrink: 0;
-    }
-}
-
-/* 很窄的手机：标题栏里的题目与计数上下排、计数不折行，标题栏才不会高过留给它的那一条。 */
-@media (max-width: 560px) {
-    .jh-dialog .jh-board-name {
-        min-width: 0;
-        flex-direction: column;
-        flex-wrap: nowrap;
-        align-items: flex-start;
-    }
-
-    .jh-dialog .jh-board-actions {
-        flex: none;
-    }
-
-    .jh-dialog .jh-board-name span {
-        max-width: 100%;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-}
-
 .jh-header {
     display: flex;
     align-items: center;
@@ -2914,7 +2821,7 @@
     padding: 5px 10px;
     border: 1px solid var(--stt-line);
     border-radius: 6px;
-    background: #0c1828;
+    background: var(--stt-bg);
     color: var(--stt-text);
     font: inherit;
 }
@@ -4546,4 +4453,247 @@
         border-left: 0;
         border-top: 1px solid var(--stt-line);
     }
+}
+
+/* 地平线。所有主题变量只在科研台弹窗内生效。 */
+.stt-dialog.jh-dialog {
+    --stt-bg:#19191e; --stt-panel:#222228; --stt-raised:#303037; --stt-line:#47464b;
+    --stt-text:#faf5ee; --stt-muted:#c0bdbb; --stt-accent:#ffa261; --stt-green:#96e9df;
+    --sun:#ff8238; --rail:clamp(268px, 26.5%, 410px);
+    width:min(1800px, 98vw); height:96dvh; border-radius:8px; grid-template-columns:minmax(0,1fr);
+}
+.jh-dialog .jh-header { background:#1d1d22; padding:0 18px 0 0; flex-wrap:nowrap; gap:10px }
+.jh-dialog .jh-header h1 {
+    display:flex; align-items:center; gap:10px; margin:0; padding-left:1.6vw; flex:0 0 var(--rail);
+    font-size:clamp(19px,1.65vw,28px); font-weight:800; letter-spacing:.02em; white-space:nowrap;
+}
+.jh-dialog .jh-header h1::before {
+    content:""; width:1.9em; height:.9em; background:linear-gradient(120deg,#ffaf56,#ff6624);
+    clip-path:polygon(0 100%,22% 40%,32% 63%,59% 0,100% 100%,76% 100%,59% 55%,41% 100%);
+}
+.jh-dialog .jh-views { background:none; border:none; padding:0; gap:1vw; margin-right:auto }
+.jh-dialog .jh-view[role=tab] {
+    height:clamp(50px,4.4vw,70px); border-radius:0; padding:0 clamp(9px,1.4vw,28px);
+    font-weight:600; font-size:clamp(15px,1.25vw,21px); color:#dfddda;
+}
+.jh-dialog .jh-view[aria-selected=true] { box-shadow:inset 0 -3px var(--sun); background:linear-gradient(transparent,#ff803510); color:white }
+.jh-dialog .jh-shell { position:relative; display:grid; grid-template-columns:var(--rail) minmax(0,1fr); overflow:hidden }
+.jh-dialog .jh-horizon {
+    display:flex; flex-direction:column; isolation:isolate; position:relative; padding:0 clamp(14px,1.6vw,28px);
+    background:#201b1c; border-right:1px solid #ffffff35; overflow:auto; color:#fff6ee;
+}
+.jh-landscape { position:absolute; inset:0 0 19%; overflow:hidden; z-index:-1 }
+.jh-landscape::before, .jh-landscape::after { content:""; position:absolute; inset:0 }
+.jh-landscape::before {
+    background:center/300% 100% no-repeat url("./assets/horizon.webp");
+    width:max(100%, 50cqh); left:50%; transform:translateX(-50%);
+}
+.jh-landscape { container-type:size }
+.jh-landscape::after { background:linear-gradient(165deg,#160c1190,transparent 40%),linear-gradient(transparent 53%,#201b1c 96%) }
+[data-scene=life] .jh-landscape::before { background-position:left }
+[data-scene=space] .jh-landscape::before { background-position:right }
+[data-scene=ruins] .jh-landscape::before { filter:grayscale(.86) brightness(.66) }
+.jh-era-heading { margin:clamp(18px,4.4vh,56px) 0 auto; padding-bottom:24px; text-shadow:0 2px 12px #220f0a }
+.jh-chapter { font-weight:650; letter-spacing:.14em; font-size:clamp(15px,1.3vw,22px) }
+.jh-dialog .jh-epoch { margin-top:6px; line-height:1.2; font-weight:850; font-size:clamp(30px,3.35vw,58px) }
+.jh-metrics { padding:8px 6px; font-size:clamp(14px,1.09vw,19px); font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000 }
+.jh-metrics div { display:flex; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid #f7e2cf47 }
+.jh-metrics div::before { content:""; width:.6em; height:.6em; transform:rotate(45deg); border:2px solid #ffba82 }
+.jh-metrics b { margin-left:auto; font-size:1.24em }
+.jh-metrics i { flex:1; transform:skew(-30deg); background:linear-gradient(90deg,var(--sun) var(--done),#574338 var(--done)); height:9px;
+    mask:repeating-linear-gradient(to right,black 0 calc(var(--step) - 3px),transparent calc(var(--step) - 3px) var(--step)) }
+.jh-dialog .jh-horizon .jh-status { display:block; border:none; padding:10px 0; max-height:36dvh; overflow:auto; flex:none }
+.jh-horizon .jh-exit { background:#211c1de8; border-color:#745644; border-radius:4px; padding:8px 10px }
+.jh-horizon .jh-exit.is-lit { display:block; border:none; padding:0; box-shadow:none; background:none }
+.jh-horizon .jh-exit.is-lit > :not(button) { display:none }
+.jh-dialog .jh-horizon button.jh-leap, .jh-dialog button.jh-primary:not(:disabled) {
+    color:#fff; background:linear-gradient(105deg,#b74813,#e66420); border:1px solid #fc9049; font-weight:700; border-radius:5px
+}
+.jh-dialog .jh-horizon button.jh-leap { width:100%; min-height:48px; font-size:clamp(17px,1.3vw,22px); box-shadow:0 0 20px #ff752026 }
+.jh-dialog .jh-horizon button.jh-leap:hover,.jh-dialog button.jh-primary:hover { filter:brightness(1.18) }
+.jh-shortcuts { display:flex; border-top:1px solid #f7e2cf47; padding:10px 0 13px }
+.jh-dialog .jh-shortcuts button { flex:1; padding:0; background:none; border:none; border-radius:0; color:#fbe3ca; font-size:15px }
+.jh-dialog .jh-shortcuts button + button { border-left:1px solid #ffffff40 }
+.jh-dialog .jh-shortcuts :is(.pending,:hover,[aria-expanded=true]) { color:var(--sun) }
+.jh-dialog .jh-board { background:radial-gradient(ellipse at center,#202026,#19191d) }
+.jh-dialog .jh-main { min-width:0; overflow:hidden }
+.jh-dialog .jh-boardbar { background:none; border:none; padding:12px 18px 0; justify-content:space-between }
+.jh-dialog .jh-graph { background:none }
+.jh-dialog .jh-boardbar button,.jh-dialog .jh-archive { border-color:#ffffff55; background:transparent }
+.jh-dialog .jh-boardbar button:hover,.jh-dialog .jh-archive:hover { border-color:var(--sun) }
+.jh-strip { display:flex; align-items:center; padding:16px 24px; gap:22px; border-top:1px solid #ffffff38; background:#1f1f24 }
+.jh-medal { width:46px; height:46px; margin:0 12px; transform:rotate(45deg); border:1px solid #ffbc79; background:#bc4a14; border-radius:4px }
+.jh-medal:has(.light) { background:var(--sun) }
+.jh-medal img { transform:rotate(-45deg); width:100%; padding:4px }
+.jh-brief { min-width:0; flex:1; border-left:1px solid #ffffff40; padding-left:22px; font-size:clamp(16px,1.3vw,22px) }
+.jh-brief b { color:var(--sun) }
+.jh-brief b::before { content:" · "; color:#fff }
+.jh-brief p,.jh-brief { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.jh-strip .jh-brief p { font-size:14px; color:#d8d4d0; margin-top:4px }
+.jh-dialog .jh-archive { padding:9px 20px; font-size:16px }
+.jh-dialog .jh-drawer {
+    position:absolute; left:var(--rail); top:0; bottom:0; width:min(420px,65%); z-index:10;
+    overflow:auto; padding:0 18px 24px; background:#202025; box-shadow:10px 4px 32px #0007; border-right:1px solid var(--stt-line);
+}
+.jh-drawer header { display:flex; align-items:center; justify-content:space-between; padding:14px 0; position:sticky; top:0; background:#202025; z-index:1 }
+.jh-drawer .jh-facts,.jh-drawer .jh-tray { padding:0; display:grid; grid-template-columns:1fr; max-height:none; overflow:visible }
+.jh-drawer .jh-meters { display:grid; grid-template-columns:1fr; flex:auto; padding:0 }
+.jh-drawer .jh-chip { padding:7px; border:none; background:none; border-bottom:1px solid var(--stt-line); border-radius:0; justify-content:space-between }
+.jh-drawer .jh-legend { padding:12px 0; margin:10px 0 }
+.jh-drawer .jh-dot { border-radius:0; transform:rotate(45deg) }
+.jh-drawer .jh-dot.is-learned { background:#f8ead1; border-color:#f8ead1 }
+.jh-drawer input { width:100% }
+.jh-node-list { display:grid; gap:5px; margin-top:10px }
+.jh-dialog .jh-node-list button { text-align:left }
+.jh-dialog .jh-inspector { background:#222227 }
+.jh-dialog .jh-shop-bar { background:#202025; padding-block:12px }
+.jh-dialog .jh-tabs { background:none; border:none; gap:6px }
+.jh-dialog button.jh-tab[role=tab] { border-radius:4px; padding:6px 14px; font-size:15px }
+.jh-dialog button.jh-tab[aria-selected=true], .jh-dialog button.jh-era.is-now { background:#493021; box-shadow:inset 3px 0 var(--sun); color:#ffbc8c }
+.jh-dialog .jh-shop-card { background:linear-gradient(115deg,#2b2a30,#222227); border-radius:5px; padding:15px }
+.jh-dialog .jh-shop-side,.jh-dialog .jh-era-side,.jh-dialog .jh-design-foot { background:#212126 }
+.jh-dialog .jh-era-act-name { color:#ffc89f; font-size:15px; padding:4px 0 4px 12px; border-left:3px solid var(--sun) }
+.jh-dialog .jh-era-tree { background:linear-gradient(115deg,#292427,#19191e 65%); padding:18px 24px }
+.jh-dialog button.jh-era { border-radius:3px; padding:8px 14px }
+
+@media (max-width: 1000px) {
+    .jh-dialog .jh-header { gap:5px; padding-right:8px }
+    .jh-dialog .jh-header h1 { flex-basis:auto; margin-right:8px }
+    .jh-dialog .jh-header .jh-view { padding:0 8px }
+    .jh-dialog .jh-inspector[data-open=true] { position:absolute; inset:0 0 0 auto; width:min(390px,100%); z-index:6 }
+    .jh-dialog .jh-main:has(.jh-inspector[data-open=true]) { grid-template-columns:minmax(0,1fr) 0 }
+}
+@media (max-width: 760px) {
+    .stt-dialog.jh-dialog { width:100vw; height:100dvh; border:none; border-radius:0 }
+    .jh-dialog .jh-header { display:flex; flex-wrap:wrap; padding:5px 10px 0; gap:3px 7px }
+    .jh-dialog .jh-header h1 { padding:0; margin:0 auto 0 0; font-size:17px }
+    .jh-dialog .jh-header .jh-views { order:5; flex:0 0 100%; display:flex; justify-content:space-evenly; margin:0 }
+    .jh-dialog .jh-header .jh-view { height:38px; padding:0 4px; font-size:14px }
+    .jh-dialog .jh-header .jh-power { margin:0; order:0 }
+    .jh-dialog .jh-header .jh-power span { display:none }
+    .jh-dialog .jh-header .jh-refresh { padding:3px 7px }
+    .jh-dialog .jh-shell { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+    .jh-dialog .jh-horizon { display:grid; grid-template-columns:1fr 1.3fr; gap:6px 12px; padding:10px 14px 0; overflow:visible }
+    .jh-landscape { inset:0 }
+    .jh-landscape::before { width:100%; background-size:300% auto; background-position:center 48%; filter:brightness(.55) }
+    .jh-era-heading { margin:0; padding:0; align-self:center }
+    .jh-chapter { font-size:12px }
+    .jh-dialog .jh-epoch { font-size:24px; margin:0 }
+    .jh-metrics { padding:0; font-size:12px }
+    .jh-metrics div { padding:1px 0; gap:7px }
+    .jh-metrics b { font-size:13px }
+    .jh-dialog .jh-horizon .jh-status { grid-column:1/-1; max-height:18dvh; padding:0 }
+    .jh-exits:has(.is-lit + .is-lit) { grid-template-columns:1fr 1fr }
+    .jh-dialog .jh-horizon button.jh-leap { font-size:14px; min-height:37px; white-space:normal }
+    .jh-shortcuts { grid-column:1/-1; padding:0 }
+    .jh-dialog .jh-shortcuts button { font-size:14px }
+    .jh-dialog .jh-boardbar { padding:6px 10px }
+    .jh-dialog .jh-strip { padding:9px; gap:8px }
+    .jh-medal { width:32px; height:32px; margin:0 7px }
+    .jh-brief { padding-left:9px; font-size:15px }
+    .jh-strip .jh-brief p { font-size:12px; margin:0 }
+    .jh-dialog .jh-archive { padding:6px 10px; font-size:14px }
+    .jh-dialog .jh-drawer,.jh-dialog .jh-inspector[data-open=true] { inset:0; width:100% }
+    .jh-dialog .jh-shell:has(.jh-inspector[data-open=true]) :is(.jh-horizon,.jh-board) { display:none }
+    .jh-dialog .jh-shell:has(.jh-inspector[data-open=true]) .jh-main { grid-row:1/-1; grid-template-columns:1fr }
+    .jh-dialog .jh-shop-bar { padding:6px 10px }
+    .jh-dialog button.jh-tab[role=tab] { font-size:14px; padding:4px 8px }
+}
+@media (max-width:760px) and (max-height:540px) {
+    .jh-dialog .jh-shell { grid-template-columns:39% 61%; grid-template-rows:minmax(0,1fr) }
+    .jh-dialog .jh-horizon { display:flex; padding:6px; overflow:auto }
+    .jh-dialog .jh-horizon .jh-status { max-height:none }
+    .jh-dialog .jh-era-heading { display:flex; align-items:center; gap:6px }
+    .jh-dialog .jh-epoch { font-size:17px }
+    .jh-dialog .jh-header h1 { display:none }
+    .jh-dialog .jh-header .jh-views { order:-1; flex:1; overflow:auto; justify-content:start }
+    .jh-dialog .jh-strip .jh-medal,.jh-dialog .jh-strip p { display:none }
+}
+
+.jh-dialog .jh-shop-main.is-atlas {
+    display:grid; padding:0; grid-template-columns:minmax(0,1fr) clamp(270px,26%,400px);
+    grid-template-rows:auto minmax(0,1fr); overflow:hidden; gap:0; height:100%;
+}
+.jh-atlas-tools { grid-column:1/-1; display:flex; padding:10px; gap:6px; border-bottom:1px solid var(--stt-line) }
+.jh-atlas-tools input { flex:1; min-width:0 }
+.jh-atlas-tools button { flex:none }
+.jh-atlas-map { min-height:0; display:flex; flex-direction:column; padding:4px 10px 10px; color:var(--stt-muted) }
+.jh-atlas-side { min-height:0; overflow:auto; padding:14px; background:var(--stt-panel); overflow-wrap:anywhere }
+.jh-atlas-side :is(small,code) { display:block; color:#cbc6c2; margin:6px 0; user-select:text }
+.jh-atlas-side h3 { font-size:15px; margin:18px 0 6px; color:#ffba86 }
+.jh-atlas-title { display:flex; justify-content:space-between; margin-bottom:12px }
+.jh-atlas-side p { margin:10px 0; line-height:1.7 }
+.jh-dialog .jh-atlas-side .jh-reference { width:100%; text-align:left; font-size:14px; margin-top:4px; min-height:36px; background:#303035; border:0; padding:6px 10px; border-radius:4px }
+.jh-dialog .jh-atlas-side .jh-reference:hover { color:var(--sun); background:#40322b }
+.jh-atlas-group { border-left:2px solid var(--stt-green); padding-left:8px; margin:6px 0 }
+.jh-dialog .jh-shop-bar .jh-tabs { overflow:auto; flex-wrap:nowrap; min-width:0 }
+.jh-dialog .jh-shop-bar .jh-tab { flex:none; white-space:nowrap }
+@media (max-width:760px) {
+    .jh-dialog .jh-shop-main.is-atlas { grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr) minmax(0,42%) }
+    .jh-atlas-tools { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; padding:6px }
+    .jh-atlas-tools input { grid-row:2; grid-column:1/-1 }
+    .jh-atlas-tools select { width:100%; min-width:0 }
+    .jh-atlas-side { padding:8px 12px }
+    .jh-dialog .jh-shop-bar .jh-tabs { max-width:100% }
+}
+@media (max-height:540px) {
+    .jh-dialog .jh-shop-main.is-atlas { grid-template-columns:55% 45%; grid-template-rows:auto minmax(0,1fr) }
+    .jh-atlas-tools { display:flex }
+}
+
+.jh-packs { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr); gap:22px; align-items:start }
+.jh-packs section { display:grid; gap:12px; min-width:0; overflow-wrap:anywhere }
+.jh-packs input { width:100%; min-width:0; border:1px solid var(--stt-line); background:var(--stt-bg); padding:8px; color:var(--stt-text); border-radius:4px }
+.jh-packs .jh-shop-actions input { flex:1 }
+.jh-packs .jh-shop-actions span { flex:1 }
+.jh-pack-edit { padding:16px; background:var(--stt-panel); border-top:2px solid var(--sun) }
+.jh-pack-edit h2 { font-size:19px }
+.jh-pack-member { padding:6px 0; border-bottom:1px solid var(--stt-line) }
+.jh-dialog .jh-pack-add[aria-pressed=true] { color:#ffc8a3; border-color:#cc8659; background:#442d24 }
+.jh-dialog .jh-shop-bar .jh-tab { padding-inline:10px }
+@media (max-width:900px) {
+    .jh-packs { grid-template-columns:minmax(0,1fr) }
+    .jh-pack-edit { grid-row:1 }
+    .jh-dialog .jh-shop-bar .jh-tabs { flex:1 1 100%; padding-bottom:4px }
+}
+
+.jh-dialog :is(.jh-shop,.jh-design) { grid-template-columns:minmax(0,1fr); min-width:0 }
+.jh-dialog .jh-shop-bar { min-width:0; max-width:100% }
+@media(max-width:760px) {
+    .jh-dialog .jh-shop-bar .jh-tabs { flex-wrap:wrap; gap:2px }
+    .jh-dialog .jh-shop-bar .jh-tab { padding:4px 7px; min-height:32px }
+    .jh-dialog .jh-shop-host { display:none }
+    .jh-dialog .jh-shop-tools { margin-left:auto }
+}
+
+.jh-dialog :is(.jh-shop-note,.jh-alert) { background:#302b28; color:#f6e0cc; border-color:#5e4938 }
+.jh-dialog .jh-primary:disabled { background:#48352b; border-color:#885a3a }
+.jh-dialog .jh-shop-main select,.jh-dialog .jh-design-main select { background:var(--stt-bg) }
+.jh-dialog .jh-dpage-brief b,.jh-dialog .jh-shop-group h3 { color:#ffbf91 }
+.jh-dialog .jh-era-side .jh-era-title { font-size:21px }
+.jh-dialog .jh-era-side .jh-era-line { margin:10px 0; font-size:14px }
+.jh-dialog .jh-era-row { gap:9px }
+.jh-dialog .jh-era-act { position:relative }
+.jh-dialog .jh-era-act + .jh-era-act { margin-top:20px }
+.jh-dialog .jh-era-act-name { border:0; padding-left:0 }
+.jh-dialog .jh-era-act-name::before { content:""; display:inline-block; width:10px; height:10px; margin:0 10px 1px 0; transform:rotate(45deg); background:var(--sun) }
+.jh-dialog .jh-era button { color:inherit }
+@media(min-width:761px) {
+    .jh-dialog .jh-tree { grid-template-columns:minmax(0,1fr) clamp(300px,29%,440px) }
+    .jh-dialog .jh-era-tree { padding:24px clamp(18px,2.2vw,38px) }
+    .jh-dialog .jh-era-act { padding-left:23px }
+    .jh-dialog .jh-era-act-name { margin-left:-23px; font-size:17px }
+    .jh-dialog .jh-era-act:not(:last-child)::before { content:""; position:absolute; top:29px; bottom:-28px; left:4px; width:1px; background:#88553c }
+    .jh-dialog button.jh-era { font-size:15px; min-width:76px; align-items:center; justify-content:center }
+    .jh-dialog .jh-era-side[data-open=false] { display:block }
+    .jh-dialog .jh-era-side { padding:0 20px 20px }
+    .jh-era-side::before { content:""; display:block; height:clamp(115px,23dvh,260px); margin:0 -20px 12px;
+        background:linear-gradient(transparent 60%,#212126),url("./assets/horizon.webp") center 37% / 300% auto }
+    .jh-era-side:is([data-act=germination],[data-act=prehistory])::before { background-position:center,left 46% }
+    .jh-era-side:is([data-act=stars],[data-act=ascension])::before { background-position:center,right 34% }
+    .jh-era-side[data-act=wasteland]::before { filter:grayscale(.9) }
+}
+@media (max-width:760px) {
+    .jh-dialog .jh-era-side .jh-era-line { font-size:13px; margin:6px 0 }
+    .jh-dialog .jh-era-side .jh-era-title { font-size:16px }
 }

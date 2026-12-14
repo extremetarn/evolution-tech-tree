@@ -156,13 +156,15 @@ export function createEraTree({ element, leap = () => {} }) {
     function drawSide() {
         if (!side) return;
         side.replaceChildren();
-        const row = last?.byId.get(chosen);
-        const era = chosen ? lastEra(chosen) : null;
+        const id = chosen || last.era?.id;
+        const row = last?.byId.get(id);
+        const era = lastEra(id);
         if (!row || !era) {
             side.dataset.open = 'false';
             return;
         }
-        side.dataset.open = 'true';
+        side.dataset.open = chosen ? 'true' : 'false';
+        side.dataset.act = era.act;
         side.append(element('h3', era.name, 'jh-era-title'));
         // 操作紧跟时代名，横屏时也能直接看到本次选择的去向。
         for (const view of leapsTo(last.leaps, chosen)) drawLeapBox(side, view, { element, leap });

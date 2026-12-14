@@ -108,6 +108,7 @@ const power = createPower({ getContext: () => getConversation().context, onChang
 // 开关的服务只搭一回：它记着上一回没写进快照的那一份，重读快照之前的兜底才认得出同一份。
 let service;
 const workshop = {
+    session: () => getConversation().key,
     settings: () => readWorkshop(getConversation().context.extensionSettings),
     recent: () => readRecent(getConversation().context.extensionSettings),
     // 本机自己写的分支：存在插件的设置里，跟着酒馆的账号走。
@@ -129,6 +130,20 @@ const workshop = {
         sync: syncLore,
         chat: {
             stored: () => workshop.loaded(),
+            session: workshop.session,
+            supportsPacks: () => {
+                const { context } = getConversation();
+                const scripts = context.characters?.[context.characterId]?.data?.extensions?.tavern_helper?.scripts;
+                return !!scripts?.some(s => s.name === '科研引擎' && s.content?.includes('jinhua-pack-v1'));
+            },
+            keepAll: async list => {
+                const ctx = openStore();
+                const meta = ctx.chatMetadata;
+                const previous = meta[STORE];
+                meta[STORE] = structuredClone(list);
+                try { await ctx.saveMetadata?.(); }
+                catch (error) { meta[STORE] = previous; throw error; }
+            },
             keep: async (id, state) => {
                 openStore().chatMetadata[STORE][id] = structuredClone(state);
                 await getConversation().context.saveMetadata?.();

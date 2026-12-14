@@ -163,7 +163,7 @@ test('收不收：插件写来的清单规范化之后要一模一样', () => {
     assert.equal(workshopOk({ [ID]: foreign }), false);
     assert.equal(workshopOk({ [ID]: { ...branch(), 节点: [] } }), false);
     assert.equal(workshopOk({ [ID]: branch(), ffff0000aaaa: { ...branch(), 节点: [] } }), false);
-    // 上限：启用的分支至多 12 支、节点合计至多 240、整份至多 40 万字。
+    // 整合包超过旧版的 40 万字时也要保留完整内容。
     const heavy = Array.from({ length: 20 }, (_, n) => ({
         id: 'n' + n, name: '重东西' + n, type: 'tech', era: 'settled', lane: 'TECH', cost: 100, effects: { 科研: '小' }, summary: '重',
         entry: Array.from({ length: 4 }, () => '字'.repeat(200)).join('\n'),
@@ -173,9 +173,9 @@ test('收不收：插件写来的清单规范化之后要一模一样', () => {
         const id = at.toString(16).padStart(12, '0');
         return [id, branchState(id, 1, checkBranch({ ...pkg(), nodes: heavy }, contract))];
     }));
-    assert.equal(workshopOk(dozen), false);
+    assert.equal(workshopOk(dozen), true);
     const kept = Object.keys(workshopOf(dozen));
-    assert.ok(kept.length >= 1 && kept.length < 12, String(kept.length));
+    assert.equal(kept.length, 12);
     assert.deepEqual(workshopRows({ 科研: { $工坊: dozen } }).map(row => row[7].ws.w), Array.from({ length: kept.length * 20 }, (_, at) => kept[Math.floor(at / 20)]));
 });
 

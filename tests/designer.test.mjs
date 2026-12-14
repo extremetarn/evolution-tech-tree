@@ -97,7 +97,7 @@ test('部件库与设计库：存、取、换、删；从工坊收进来的记�
     assert.equal(readComponents(settings).length, 1);
     // 存不下的缘由。
     assert.throws(() => keep(list, 'e5f6a1b2c3d4', stilt, { most: 1 }), /至多存 1 件/);
-    assert.throws(() => keep(list, id, { pad: 'x'.repeat(2400001) }), /存满了/);
+    assert.throws(() => keep(list, id, { pad: 'x'.repeat(2400001) }), /单件作品超过/);
     assert.deepEqual(drop(list, id).map(item => item.id), ['d4e5f6a1b2c3']);
     assert.equal(linkRemote(list, id, { id: 'c3d4e5f6a1b2', server: 'https://example.invalid' })[0].remote.id, 'c3d4e5f6a1b2');
     // 读的时候丢掉不成样子的：编号不对、没有包、重号。

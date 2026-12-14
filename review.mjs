@@ -11,7 +11,7 @@ import { createWorkshopApi } from './workshop.mjs';
 // 这个标签页里认过的身份存在 sessionStorage 的这一项：{ server, key }。
 const STORE = 'jinhuaTechTree.admin';
 const FILTERS = [['', '全部'], ['hidden', '隐藏着的'], ['reported', '有举报的']];
-const WORK_NAMES = { component: '组件', design: '设计' };
+const WORK_NAMES = { pack: '整合包', component: '组件', design: '设计' };
 const joins = (list, separator = ' · ') => list.filter(Boolean).join(separator);
 
 export function createReview({ main, side, kit }) {
@@ -255,6 +255,7 @@ export function createReview({ main, side, kit }) {
     // 一件组件或设计读成几行：设计器、部位、颜色、文字、加成与舰装；组件另有它的设备数值。
     function describeWork(pkg) {
         const rows = [];
+        if (pkg?.format === 'jinhua-pack') for (const entry of pkg.items) rows.push({ name: WORK_NAMES[entry.kind] ?? '分支', value: entry.id + ' · v' + entry.version });
         const design = pkg?.design;
         if (design) {
             rows.push({ name: '设计器', value: DESIGNER_NAMES[design.designer] ?? design.designer });
@@ -281,7 +282,7 @@ export function createReview({ main, side, kit }) {
     // 看一件东西的内容：分支是一支节点清单，组件与设计是设计包。隐藏着的也读得到，不算下载。
     async function openItem(item) {
         const mine = ++state.itemTicket;
-        const kind = item.kind === 'component' || item.kind === 'design' ? item.kind : 'branch';
+        const kind = Object.hasOwn(WORK_NAMES, item.kind) ? item.kind : 'branch';
         state.item = { id: item.id, name: item.name, kind };
         state.itemStatus = 'loading';
         kit.openSide('review');

@@ -83,7 +83,7 @@ export function drawExit(host, view, { element, leap }) {
     box.append(element('i', view.label), element('b', view.name));
     const count = view.kind === 'main' && view.total > 0 ? `${view.done} / ${view.total}` : view.can ? '已亮' : '';
     if (count) box.append(element('span', count, 'jh-exit-count'));
-    if (view.can) box.append(leapButton(element, view, '跃迁', leap));
+    if (view.can) box.append(leapButton(element, view, '跃迁至' + view.name, leap));
     box.append(element('span', view.can ? LEAP_HINT : view.why, 'jh-exit-why'));
     host.append(box);
 }

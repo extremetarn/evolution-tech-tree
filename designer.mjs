@@ -51,17 +51,17 @@ export const designerOf = (context, id) => context?.designers?.designers?.find(i
 
 // ---------- 自建的部件库与设计库 ----------
 
-// 插件的设置是跟着整个酒馆一起存盘的，不放太多：各至多 120 件、合计 240 万字。
-const LIBRARY = { most: 120, size: 2400000 };
-const width = pkg => JSON.stringify(pkg).length;
+// 插件的设置是跟着整个酒馆一起存盘的，不放太多：按实际内容读写，批量导入也不截断。
+const MAX_WORK_SIZE = 2400000;
 
 function readList(settings, field) {
     const saved = isObject(settings?.[KEY]) && Array.isArray(settings[KEY][field]) ? settings[KEY][field] : [];
     const out = [];
+    const seen = new Set();
     for (const item of saved) {
-        if (out.length === LIBRARY.most) break;
         if (!isObject(item) || !ID_PATTERN.test(String(item.id)) || !isObject(item.pkg)) continue;
-        if (out.some(have => have.id === item.id)) continue;
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
         // 从工坊收进来的记着那边的编号与地址，往后从这一件再传就是给它传新版本。
         const remote = isObject(item.remote) && ID_PATTERN.test(String(item.remote.id)) && typeof item.remote.server === 'string' && item.remote.server
             ? { id: String(item.remote.id), server: item.remote.server.slice(0, 200) }
@@ -89,10 +89,10 @@ export const newId = (random = globalThis.crypto?.getRandomValues?.bind(globalTh
 };
 
 // 存一件进清单：编号相同的那一件换成这一份，新存的排在最前。存不下（件数或字数到了上限）抛出缘由。
-export function keep(list, id, pkg, { remote = null, most = LIBRARY.most } = {}, now = Date.now()) {
+export function keep(list, id, pkg, { remote = null, most = Infinity } = {}, now = Date.now()) {
+    if (JSON.stringify(pkg).length > MAX_WORK_SIZE) throw new Error('单件作品超过 240 万字，无法保存。');
     const rest = list.filter(have => have.id !== id);
     const item = { id, saved: now, pkg: structuredClone(pkg), remote };
-    if (rest.reduce((sum, have) => sum + width(have.pkg), 0) + width(item.pkg) > LIBRARY.size) throw new Error(`设计库存满了（合计至多 ${LIBRARY.size / 10000} 万字）：删掉几件不用的再存。`);
     if (!list.some(have => have.id === id) && rest.length >= most) throw new Error(`这里至多存 ${most} 件：删掉几件不用的再存。`);
     return [item, ...rest];
 }

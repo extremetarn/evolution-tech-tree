@@ -336,7 +336,7 @@ test('画出路：亮着的那条带一枚跃迁按钮，点了就把这一条�
     const go = one(fork, node => node.className === 'jh-primary jh-leap');
     assert.equal(go.tag, 'button');
     assert.equal(go.type, 'button');
-    assert.equal(go.text, '跃迁');
+    assert.equal(go.text, '跃迁至蒸汽朋克');
     assert.equal(go.dataset.era, 'steampunk');
     assert.match(go.attrs['aria-label'], /把「【科研台·跃迁】蒸汽朋克」填进输入框/);
     go.click();

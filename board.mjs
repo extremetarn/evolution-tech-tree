@@ -1,7 +1,7 @@
 // 进化科研台 · 时代盘
 //
-// 属于《进化长征》的会话里，面板是这一盘：上面是这一局的概况与在研，中间是当前时代的科技图，
-// 右边是选中节点的档案，下面是新芽托盘与结算记录。每次都从最新快照整体重算，盘上不存任何进度。
+// 属于《进化长征》的会话里，面板是这一盘：左侧是当前时代的里程碑与出路，中间是当前时代的科技图，
+// 右边是选中节点的档案，底部是摘要，概况、项目和新芽按需展开。每次都从最新快照整体重算，盘上不存任何进度。
 // 打开的不是这张卡，或者故事还没从创建向导里落笔，面板上只有一颗种子；后一种的种子下面有创意工坊的入口——
 // 开局前就能把分支启用到这一局，落笔的时候跟着进来。
 //
@@ -19,6 +19,7 @@
 import * as Engine from './engine.mjs';
 import { typeOf } from './branch.mjs';
 import { STATUS_NAMES, eraBoard } from './era.mjs';
+import { glyph } from './horizon.mjs';
 import { createEraGraph } from './era-graph.mjs';
 import { createEraTree } from './era-tree.mjs';
 import { cardBuild, indexFor } from './catalog.mjs';
@@ -137,7 +138,7 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 : '没有在研的项目。在图上点一个亮边的节点立项。', 'jh-empty'));
         }
         for (const [id, project] of active) {
-            const row = element('div', '', 'jh-project');
+            const row = button('', () => { select(id); graph.focus(id); }, 'jh-project');
             const ratio = project.花费 > 0 ? Math.min(1, project.进度 / project.花费) : 0;
             const bar = element('div', '', 'jh-bar');
             bar.append(Object.assign(element('i'), { style: `width:${Math.round(ratio * 100)}%` }));
@@ -146,7 +147,6 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 element('span', `${project.类别} · ${Math.round(project.进度)} / ${project.花费}${project.已提升 ? ' · 已提升' : ''}`, 'jh-project-note'),
                 bar,
             );
-            row.addEventListener('click', () => select(id));
             elements.research.append(row);
         }
         // 在研下面是造物：奇观与巨构编入之后还要建，进度按每年的生产力（星海是合金）走，建成了才加成。
@@ -177,6 +177,71 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             element('strong', model.era.name),
             element('span', `盘上 ${model.nodes.length} 件 · 已掌握 ${learned} · 新枝 ${grown}${extra ? ` · 工坊 ${extra}` : ''}`),
         );
+    }
+
+    function showPanel(key = '') {
+        for (const pane of dialog.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== key;
+        for (const toggle of dialog.querySelectorAll('[data-toggle]')) toggle.setAttribute('aria-expanded', String(toggle.dataset.toggle === key));
+        elements.drawer.hidden = !key;
+        elements.drawerTitle.textContent = ({ facts: '文明概况', research: '在研与造物', tray: '新芽与记录', list: '节点目录' })[key] ?? '';
+        if (key) {
+            elements.drawer.scrollTop = 0;
+            (key === 'list' ? elements.filter : elements.drawer.querySelector('button')).focus({ preventScroll: true });
+        }
+    }
+
+    function listNodes() {
+        const query = elements.filter.value.trim().toLowerCase();
+        const rows = model.nodes.filter(item => (item.name + item.id).toLowerCase().includes(query)).map(item =>
+            button(item.name + ' · ' + STATUS_NAMES[item.status], () => { select(item.id); graph.focus(item.id); }, 'jh-reference'));
+        elements.list.replaceChildren(...rows);
+        if (!rows.length) elements.list.textContent = '没有匹配的节点';
+    }
+
+    function renderHorizon() {
+        const { tree, era, nodes } = model;
+        const known = nodes.filter(item => item.status === 'learned');
+        const bio = ['germination', 'prehistory'].includes(era.act);
+        const space = ['stars', 'ascension'].includes(era.act) || era.id === 'shattered_stars';
+        elements.shell.dataset.scene = bio ? 'life' : space ? 'space' : era.act === 'wasteland' ? 'ruins' : 'city';
+        elements.chapter.textContent = model.act;
+        elements.epoch.textContent = era.name;
+        const metric = (name, value) => {
+            const row = element('div');
+            row.append(element('span', name), element('b', String(value)));
+            return row;
+        };
+        elements.stats.replaceChildren(
+            bio || tree.科研.进化点 ? metric('进化点', tree.科研.进化点 ?? 0) : metric('推进力', tree.文明.推进力),
+            metric('已掌握', known.length + ' / ' + nodes.length));
+        const trunk = nodes.filter(n => n.lane === 'TRUNK');
+        if (trunk.length) {
+            const done = trunk.filter(n => n.status === 'learned').length;
+            const line = metric('主干', done + ' / ' + trunk.length);
+            const bar = element('i');
+            bar.style.setProperty('--done', done * 100 / trunk.length + '%');
+            bar.style.setProperty('--step', 100 / trunk.length + '%');
+            line.firstChild.after(bar);
+            elements.stats.append(line);
+        } else elements.stats.append(metric('状态', tree.文明.状态));
+        const count = Object.keys(tree.科研.新芽).length;
+        elements.trayBtn.textContent = '新芽' + (count ? ' ' + count : '');
+        elements.trayBtn.classList.toggle('pending', !!count);
+        const projects = Object.keys(tree.科研.在研).length;
+        elements.workBtn.textContent = '项目' + (projects ? ' ' + projects : '');
+        const pick = nodes.find(n => n.id === selected) ?? known.filter(n => n.lane === 'TRUNK').at(-1)
+            ?? nodes.find(n => ['buy', 'active', 'ready'].includes(n.status)) ?? known.at(-1) ?? nodes[0];
+        elements.strip.hidden = !pick;
+        if (pick) {
+            elements.badge.src = glyph(pick);
+            elements.badge.classList.toggle('light', pick.status === 'learned');
+            elements.subject.textContent = pick.name;
+            elements.state.textContent = STATUS_NAMES[pick.status];
+            elements.summary.textContent = model.detail(pick.id)?.summary || index.byId.get(pick.id)?.summary || model.act;
+            elements.archive.onclick = () => { select(pick.id); graph.focus(pick.id); };
+        }
+        if (!elements.drawer.hidden) listNodes();
+        return pick?.id;
     }
 
     // 前置里的一项：盘上有的点得过去，不在盘上的只写名字。
@@ -402,7 +467,8 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
         renderStatus();
         renderBoardbar();
         // 图面藏着的时候不画：空容器里摆不下，回到时代盘时重读一遍再画。
-        if (active === 'board') graph.draw(model, selected);
+        const highlight = renderHorizon();
+        if (active === 'board') graph.draw(model, highlight);
         if (active === 'tree') treeView.draw(elements.eraTree, elements.eraSide, index, model.tree);
         renderInspector();
         renderTray();
@@ -538,7 +604,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
     }
 
     function select(id) {
+        showPanel();
         selected = id;
+        renderHorizon();
+        elements.detail.scrollTop = 0;
         graph.select(id);
         renderInspector();
     }
@@ -679,15 +748,21 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                 <aside class="jh-era-side" data-open="false"></aside>
             </section>
             <div class="jh-shell" id="jh-shell" role="tabpanel" aria-labelledby="jh-view-board" hidden>
-                <div class="jh-facts"></div>
-                <div class="jh-status">
-                    <section class="jh-research-box" aria-label="在研"><h3>在研</h3><div class="jh-research"></div></section>
-                    <section class="jh-exits-box" aria-label="出路"><h3>出路</h3><div class="jh-exits"></div></section>
-                </div>
+                <aside class="jh-horizon">
+                    <div class="jh-landscape"></div>
+                    <div class="jh-era-heading"><span class="jh-chapter"></span><h2 class="jh-epoch"></h2></div>
+                    <div class="jh-metrics"></div>
+                    <div class="jh-status"><section class="jh-exits-box" aria-label="出路"><div class="jh-exits"></div></section></div>
+                    <nav class="jh-shortcuts">
+                        <button type="button" data-toggle="facts">概况</button>
+                        <button type="button" data-toggle="research">项目</button>
+                        <button type="button" data-toggle="tray">新芽</button>
+                    </nav>
+                </aside>
                 <div class="jh-main">
                     <section class="jh-board" aria-label="时代盘">
                         <div class="jh-boardbar">
-                            <div class="jh-board-name"></div>
+                            <button type="button" data-toggle="list" class="jh-catalog">节点目录</button>
                             <div class="jh-board-actions">
                                 <button type="button" class="stt-icon jh-minus" aria-label="缩小图面">−</button>
                                 <button type="button" class="stt-icon jh-plus" aria-label="放大图面">+</button>
@@ -695,16 +770,10 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                             </div>
                         </div>
                         <div class="jh-graph" aria-label="可拖动和缩放的科技图"></div>
-                        <footer class="jh-legend">
-                            <span><i class="jh-dot is-learned"></i>已掌握</span>
-                            <span><i class="jh-dot is-active"></i>在研</span>
-                            <span><i class="jh-dot is-ready"></i>可立项／可购买</span>
-                            <span><i class="jh-dot is-queued"></i>排队</span>
-                            <span><i class="jh-dot is-event"></i>等事件</span>
-                            <span><i class="jh-dot is-grown"></i>新枝</span>
-                            <span><i class="jh-dot is-workshop"></i>工坊</span>
-                            <span><i class="jh-dot"></i>未放开</span>
-                            <span class="jh-line-key">虚线表示任选前置</span>
+                        <footer class="jh-strip">
+                            <div class="jh-medal"><img alt=""></div>
+                            <div class="jh-brief"><strong></strong><b></b><p></p></div>
+                            <button type="button" class="jh-archive">档案 ↗</button>
                         </footer>
                     </section>
                     <aside class="jh-inspector" aria-label="节点档案" data-open="false">
@@ -716,7 +785,27 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                         <footer class="jh-actions"></footer>
                     </aside>
                 </div>
-                <footer class="jh-tray">
+                <aside class="jh-drawer" hidden>
+                    <header><h2></h2><button type="button" aria-label="收起面板">×</button></header>
+                    <div class="jh-facts" data-pane="facts" hidden></div>
+                    <section class="jh-research-box" data-pane="research" hidden><div class="jh-research"></div></section>
+                    <section data-pane="list" hidden>
+                        <div class="jh-board-name"></div>
+                        <footer class="jh-legend">
+                            <span><i class="jh-dot is-learned"></i>已掌握</span>
+                            <span><i class="jh-dot is-active"></i>在研</span>
+                            <span><i class="jh-dot is-ready"></i>可立项／可购买</span>
+                            <span><i class="jh-dot is-queued"></i>排队</span>
+                            <span><i class="jh-dot is-event"></i>等事件</span>
+                            <span><i class="jh-dot is-grown"></i>新枝</span>
+                            <span><i class="jh-dot is-workshop"></i>工坊</span>
+                            <span><i class="jh-dot"></i>未放开</span>
+                            <span class="jh-line-key">虚线表示任选前置</span>
+                        </footer>
+                        <input type="search" placeholder="搜索名称或编号" aria-label="搜索节点">
+                        <div class="jh-node-list"></div>
+                    </section>
+                <footer class="jh-tray" data-pane="tray" hidden>
                     <section class="jh-tray-box" aria-label="新芽托盘">
                         <h3>新芽 <span class="jh-tray-note">叙事提议、等你决定留不留的东西</span></h3>
                         <div class="jh-sprouts"></div>
@@ -727,10 +816,16 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
                         <details class="jh-logbox"><summary>结算记录</summary><ol class="jh-log"></ol></details>
                     </section>
                 </footer>
+                </aside>
             </div>`;
         document.body.append(box);
         const find = selector => box.querySelector(selector);
         elements = {
+            chapter: find('.jh-chapter'), epoch: find('.jh-epoch'), stats: find('.jh-metrics'),
+            trayBtn: find('[data-toggle="tray"]'), workBtn: find('[data-toggle="research"]'),
+            drawer: find('.jh-drawer'), drawerTitle: find('.jh-drawer h2'), list: find('.jh-node-list'), filter: find('.jh-drawer input'),
+            strip: find('.jh-strip'), badge: find('.jh-medal img'), subject: find('.jh-brief strong'), state: find('.jh-brief b'),
+            summary: find('.jh-brief p'), archive: find('.jh-archive'),
             shell: find('.jh-shell'), seed: find('.jh-seed'), alert: find('.jh-alert'), power: find('.jh-power-input'),
             seedTitle: find('.jh-seed-title'), seedText: find('.jh-seed-text'), seedShop: find('.jh-seed-shop'), seedDesign: find('.jh-seed-design'), seedQueue: find('.jh-seed-queue'),
             facts: find('.jh-facts'), research: find('.jh-research'), exits: find('.jh-exits'),
@@ -740,6 +835,24 @@ export function createEraBoard({ link, getContext, element, button, loadData, po
             tree: find('#jh-tree'), eraTree: find('.jh-era-tree'), eraSide: find('.jh-era-side'),
             views: { board: find('#jh-view-board'), tree: find('#jh-view-tree'), shop: find('#jh-view-shop'), design: find('#jh-view-design') },
         };
+        for (const toggle of box.querySelectorAll('[data-toggle]')) {
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.onclick = () => {
+                const key = toggle.dataset.toggle;
+                if (key === 'list') listNodes();
+                showPanel(toggle.getAttribute('aria-expanded') === 'true' ? '' : key);
+            };
+        }
+        elements.filter.oninput = listNodes;
+        const dismiss = () => {
+            const opener = find('[data-toggle][aria-expanded="true"]');
+            showPanel();
+            opener?.focus({ preventScroll: true });
+        };
+        find('.jh-drawer header button').onclick = dismiss;
+        box.addEventListener('cancel', event => {
+            if (active === 'board' && !elements.drawer.hidden) { event.preventDefault(); dismiss(); }
+        });
         graph = createEraGraph(find('.jh-graph'), select);
         treeView = createEraTree({ element, leap });
         for (const item of Object.values(elements.views)) {

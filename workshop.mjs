@@ -230,6 +230,10 @@ export function createWorkshopApi({ server, fetch: request = globalThis.fetch, t
         base,
         contract: () => call('/api/contract'),
         list: ({ q = '', kind = '', sort = 'new', page: at = 1 } = {}) => call('/api/branches?' + query({ q, kind, sort, page: at })),
+        packs: ({ q = '', page = 1 } = {}) => call('/api/packs?' + query({ q, page })),
+        pack: (id, count = false) => call('/api/packs/' + encodeURIComponent(id) + (count ? '' : '?count=0')),
+        publishPack: (pkg, key, id = '') => call('/api/packs', { method: 'POST', body: { pkg, id }, key }),
+        reportPack: (id, text) => call('/api/packs/' + encodeURIComponent(id) + '/report', { method: 'POST', body: { text } }),
         branch: id => call('/api/branches/' + encodeURIComponent(id)),
         // 上传一支分支。id 写着的时候是给那一支传新版本：要带着它原作者的密钥。
         upload: (pkg, key, id = '') => call('/api/branches', { method: 'POST', body: { pkg, ...(id ? { id } : {}) }, key }),
@@ -265,8 +269,7 @@ export function readPackage(pkg) {
 }
 
 // 这一支分支里的名字：节点的名字与别名、解锁出来的东西的名字与别名、自带条目的触发词。写成「X」的在另一支分支里已经有了。
-function clashesOf(checked, current, id) {
-    const taken = new Map();
+function reserveNames(taken, current, id) {
     const reserve = (name, branch) => { if (name && !taken.has(name)) taken.set(name, branch.名); };
     for (const [other, branch] of Object.entries(current)) {
         if (other === id) continue;
@@ -278,6 +281,10 @@ function clashesOf(checked, current, id) {
         }
         for (const item of branch.条目 ?? []) for (const key of item.键 ?? []) reserve(key, branch);
     }
+}
+
+function clashesOf(checked, current, id, taken = new Map()) {
+    reserveNames(taken, current, id);
     if (!taken.size) return [];
     const out = [];
     const hit = (name, where) => {
@@ -309,16 +316,50 @@ export function admit(pkg, { id, version = 1, contract, current = {} }) {
     const clashes = clashesOf(checked, current, id);
     if (clashes.length) throw new Refused(`这支分支有 ${clashes.length} 处与这一局已经启用的分支重名，不能一起启用。`, clashes);
     const merged = { ...current, [id]: branchState(id, version, checked) };
-    // 并进去规范化时要是有东西被丢掉，就是这一局装不下了：分支数、节点数或整份的大小到了上限。
-    if (!Engine.workshopOk(merged)) {
-        throw new Refused(`这一局的工坊分支已经满了（至多 ${Engine.WORKSHOP.branches} 支、${Engine.WORKSHOP.nodes} 个节点、${Engine.WORKSHOP.size / 10000} 万字）。`);
-    }
+    if (!Engine.workshopOk(merged)) throw new Refused('这份工坊清单有不合格的内容。');
     const next = Engine.workshopOf(merged);
     const warnings = [];
     const made = String(source.meta?.contract ?? '').trim();
     if (made && made !== contract.build) warnings.push(`这支分支是对着另一版树（${made}）做的，个别前置或词条可能对不上。`);
     if (id in current) warnings.push(current[id]?.版本 === version ? '这一局里已经装着这一支。' : `已经装着这一支，换成了第 ${version} 版。`);
     return { list: next, warnings, checked };
+}
+
+// 一次校验整包，跨分支重名只需建一次索引。重复应用不会换掉本局里的作品。
+export function admitPack(entries, { contract, current = {}, live = false }) {
+    const list = { ...current };
+    const taken = new Map();
+    const warnings = [];
+    const ids = new Set();
+    for (const { id, version } of entries) {
+        if (!ID_PATTERN.test(id) || !Number.isSafeInteger(version) || version < 1 || ids.has(id))
+            throw new Refused('整合包中的分支编号或版本有误，或重复收录。');
+        ids.add(id);
+        delete list[id];
+    }
+    reserveNames(taken, list);
+    for (const { id, version, pkg } of entries) {
+        const checked = checkBranch(pkg, contract);
+        if (checked.problems.length) throw new Refused('分支 ' + id + ' 校验失败。', checked.problems);
+        const conflicts = clashesOf(checked, {}, id, taken);
+        if (conflicts.length) throw new Refused('整合包中的分支与本局或包内其他分支重名。', conflicts);
+        const state = Engine.workshopOf({ [id]: branchState(id, version, checked) })[id];
+        if (!state || state.节点.length !== checked.nodes.length) throw new Refused('分支数据不完整。');
+        if (current[id] && (live || current[id].版本 === version) && JSON.stringify(current[id]) !== JSON.stringify(state))
+            throw new Refused('「' + current[id].名 + '」与已启用的版本或内容不同，不能覆盖。');
+        if (pkg.meta?.contract && pkg.meta.contract !== contract.build) warnings.push(state.名 + ' 使用了另一版科技树。');
+        list[id] = state;
+        reserveNames(taken, { [id]: state });
+    }
+    if (!Engine.workshopOk(list)) throw new Refused('整合包不完整，未应用。');
+    return { list, warnings };
+}
+
+function checkCapacity(chat, list) {
+    if (chat.supportsPacks?.() !== false) return;
+    const branches = Object.values(list);
+    if (branches.length > 12 || branches.reduce((v, branch) => v + branch.节点.length, 0) > 240 || JSON.stringify(list).length > 400000)
+        throw new Refused('当前角色卡只能容纳 12 支、240 个节点、40 万字。请先更新到 V1.2。');
 }
 
 // 停用一支分支之后的清单。
@@ -372,6 +413,36 @@ export function createWorkshop({ link, contract, current, sync, chat = {} }) {
     }
 
     return {
+        async enablePack(entries, { session, saveLibrary } = {}) {
+            const guard = () => {
+                if (session !== chat.session?.()) throw new Refused('会话已切换，请回到目标会话重新应用。');
+            };
+            guard();
+            const live = opened();
+            const before = live ? merged() : Engine.workshopOf(stored());
+            const { list, warnings } = admitPack(entries, { current: before, contract, live });
+            checkCapacity(chat, list);
+            const undo = await saveLibrary?.();
+            try {
+                guard();
+                if (live !== opened() || !same(before, live ? merged() : Engine.workshopOf(stored())))
+                    throw new Refused('应用期间本局已发生变化，请重试。');
+                if (entries.length && !same(list, before)) await chat.keepAll(list);
+            } catch (error) {
+                await undo?.();
+                throw error;
+            }
+            if (entries.length && live && !same(list, current())) {
+                try {
+                    guard();
+                    const why = await commit(list);
+                    if (why) warnings.push('整包已保存，变量将在下次结算同步。' + why);
+                } catch (error) {
+                    warnings.push('整包已保存，重新打开目标会话后同步。' + error.message);
+                }
+            }
+            return { list, warnings };
+        },
         enable: async (pkg, { id, version = 1 }) => {
             const live = opened();
             const before = live ? merged() : Engine.workshopOf(stored());
@@ -379,6 +450,7 @@ export function createWorkshop({ link, contract, current, sync, chat = {} }) {
                 throw new Refused(`这一局里已经开着「${before[id].名}」的第 ${before[id].版本} 版。开了局只能再开，不换版本：要用第 ${version} 版，新开一局。`);
             }
             const { list, warnings } = admit(pkg, { id, version, contract, current: before });
+            checkCapacity(chat, list);
             await chat.keep?.(id, list[id]);
             // 开了局：让盘面当下就对得上。写不进去也不算启用失败——这一支已经在模块里了，下一回结算卡内脚本照样并进来。
             if (live && !same(list, current())) {

@@ -1,3 +1,5 @@
+import { createPacks } from './packs.mjs';
+import { createAtlas } from './atlas.mjs';
 // 进化科研台 · 创意工坊的界面
 //
 // 面板上的第二块（第一块是时代盘，见 board.mjs）。与工坊站点往来、启用与停用、打包在 workshop.mjs；
@@ -40,6 +42,8 @@ export function createShop({ dialog, element, button, loadData, workshop, design
         <div class="jh-shop-bar">
             <div class="jh-tabs" role="tablist" aria-label="创意工坊的几页">
                 <button type="button" class="jh-tab" id="jh-shop-tab-browse" role="tab" aria-selected="true" aria-controls="jh-shop-main" data-tab="browse">浏览</button>
+                <button type="button" class="jh-tab" id="jh-shop-tab-packs" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="packs" tabindex="-1">整合包</button>
+                <button type="button" class="jh-tab" id="jh-shop-tab-atlas" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="atlas" tabindex="-1">时代盘预览</button>
                 <button type="button" class="jh-tab" id="jh-shop-tab-mine" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="mine" tabindex="-1">我的分支<b class="jh-tab-count" data-count="mine" hidden></b></button>
                 <button type="button" class="jh-tab" id="jh-shop-tab-enabled" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="enabled" tabindex="-1">已启用<b class="jh-tab-count" data-count="enabled" hidden></b></button>
                 <button type="button" class="jh-tab" id="jh-shop-tab-export" role="tab" aria-selected="false" aria-controls="jh-shop-main" data-tab="export" tabindex="-1">导出<b class="jh-tab-count" data-count="export" hidden></b></button>
@@ -216,7 +220,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
     function lock(on) {
         busy = on;
         host.classList.toggle('is-busy', on);
-        for (const node of [ui.main, ui.side, ...ui.tabs]) node.inert = on;
+        for (const node of [ui.main, ui.side, ui.settings, ui.reload, ...ui.tabs]) node.inert = on;
     }
 
     const fresh = () => phase === 'seed';
@@ -292,6 +296,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
             item.tabIndex = item.dataset.tab === tab ? 0 : -1;
         }
         ui.main.setAttribute('aria-labelledby', 'jh-shop-tab-' + tab);
+        packs.count();
         const settings = workshop.settings();
         let where = settings.server;
         try {
@@ -306,7 +311,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
             : fresh() ? '故事还没开始：现在启用、停用都随你，装着的分支落笔的时候跟着进这一局。'
                 : phase === 'live' && !ready ? '认不出这一局的时代，分支启用不了。'
                     : phase === 'live' ? '故事已经开始：分支启用之后就留在这一局里，取不下，也不换版本。' : '';
-        ui.note.hidden = !note;
+        ui.note.hidden = !note || tab === 'atlas';
         ui.note.textContent = note;
         // 审核那一页：认过身份、而且工坊地址没换才在。
         ui.tabs.find(item => item.dataset.tab === 'review').hidden = !review.armed();
@@ -319,6 +324,8 @@ export function createShop({ dialog, element, button, loadData, workshop, design
     }
 
     // ---------- 浏览 ----------
+
+    const packs = createPacks({ workshop, designer, element, button, main: ui.main, lock, fail, hideReport, notice, usable, onEnabled, show, openSettings });
 
     function renderBrowse() {
         const main = ui.main;
@@ -340,6 +347,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
             }, 350);
         });
         const shape = select(shelf.view, SHELVES, '看什么', value => {
+            browse.items = [];
             shelf.view = value;
             shelf.maker = '';
             terms.kind = '';
@@ -419,7 +427,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
         thumb.addEventListener('error', () => thumb.remove());
         card.append(thumb);
         const actions = element('div', '', 'jh-shop-card-actions');
-        actions.append(marked('看详情', () => showDetail(item), 'jh-action', 'look-' + item.id), ...switchButtons(item, () => enable({ id: item.id })));
+        actions.append(marked('看详情', () => showDetail(item), 'jh-action', 'look-' + item.id), ...switchButtons(item, () => enable({ id: item.id })), packs.toggle(item, 'branch'));
         card.append(
             head,
             element('p', joins([item.author, `第 ${item.version} 版`, `${item.nodes} 个节点`, `下载 ${Number(item.downloads || 0).toLocaleString('en-US')}`, when(item.updated)]), 'jh-sprout-note'),
@@ -448,7 +456,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
         );
         if (item.summary) card.append(element('p', item.summary, 'jh-shop-summary'));
         const actions = element('div', '', 'jh-shop-actions');
-        actions.append(marked('收进库里', () => void receive(item), 'jh-action', 'take-' + item.id));
+        actions.append(marked('收进库里', () => void receive(item), 'jh-action', 'take-' + item.id), packs.toggle(item, shelf.view));
         card.append(actions);
         return card;
     }
@@ -742,6 +750,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
             ui.side.replaceChildren();
             drawFrame();
             report('工坊的设置存好了。');
+            if (tab === 'packs') packs.render();
             if (tab === 'browse') {
                 browse.page = 1;
                 browse.items = [];
@@ -1298,9 +1307,19 @@ export function createShop({ dialog, element, button, loadData, workshop, design
         }
     }
 
+    let atlas;
+    const atlasState = {};
     function renderTab() {
+        atlas?.destroy();
+        atlas = null;
+        ui.main.classList.toggle('is-atlas', tab === 'atlas');
+        if (tab === 'atlas') {
+            atlas = createAtlas({ data, host: ui.main, element, button, state: atlasState, era });
+            return;
+        }
         parts.list = parts.mine = parts.enabled = parts.pick = null;
-        if (tab === 'browse') renderBrowse();
+        if (tab === 'packs') packs.render();
+        else if (tab === 'browse') renderBrowse();
         else if (tab === 'mine') renderMine();
         else if (tab === 'enabled') renderEnabled();
         else if (tab === 'review') review.render();
@@ -1319,7 +1338,7 @@ export function createShop({ dialog, element, button, loadData, workshop, design
         if (tab === name) return;
         // 离开编写页：写着的内容先存进本机。右边开着审核的内容时一并收起。
         editor.flush();
-        if (side === 'review') foldSide();
+        if (side === 'review' || name === 'atlas' || name === 'packs') foldSide();
         tab = name;
         drawFrame();
         if (!(await enter())) return;

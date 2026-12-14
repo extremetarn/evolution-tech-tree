@@ -66,6 +66,16 @@ export function eraBoard(index, details, statData) {
         });
         item.requires = [[id]];
     }
+    const lanes = arrange(index, era, nodes);
+    return {
+        tree, era, act: index.acts.get(era.act)?.name ?? era.act, lanes, nodes: [...nodes.values()], exits: exitProgress(index, tree),
+        // 节点的档案文字（释义、解锁、提升条件）；新枝与来路没有。
+        detail: id => details?.get(nodes.get(id)?.ref ?? id),
+    };
+}
+
+// 预览与本局共用排布，仅修改传入的展示副本。
+export function arrange(index, era, nodes) {
     const depth = depths(nodes);
     const laneCodes = [...new Set([...nodes.values()].map(item => item.lane))];
     const order = new Map((era.scope ?? []).map((code, position) => [code, position]));
@@ -93,9 +103,5 @@ export function eraBoard(index, details, statData) {
             item.y = lane.y + position * ROW;
         });
     }
-    return {
-        tree, era, act: index.acts.get(era.act)?.name ?? era.act, lanes, nodes: [...nodes.values()], exits: exitProgress(index, tree),
-        // 节点的档案文字（释义、解锁、提升条件）；新枝与来路没有。
-        detail: id => details?.get(nodes.get(id)?.ref ?? id),
-    };
+    return lanes;
 }

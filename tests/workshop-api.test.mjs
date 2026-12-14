@@ -314,14 +314,14 @@ test('启用之前的核对：格式与规矩、这一局装不装得下', () =>
     assert.equal(swapped.list[OTHER].名, '另一支');
     // 对着另一版树做的：提醒一句。
     assert.deepEqual(admit(pkg({ meta: { contract: '000000000000' } }), { id: OTHER, contract, current: {} }).warnings, ['这支分支是对着另一版树（000000000000）做的，个别前置或词条可能对不上。']);
-    // 装满了：第 13 支不收。
+    // 新版允许超过 12 支。
     let current = {};
     for (let at = 0; at < 12; at++) {
         const id = at.toString(16).padStart(12, '0');
         current = admit(pkg({ meta: { name: '分支' + at }, node: { name: '窑' + at } }), { id, contract, current }).list;
     }
     assert.equal(Object.keys(current).length, 12);
-    assert.throws(() => admit(pkg(), { id: 'cccccccccccc', contract, current }), error => error.message === '这一局的工坊分支已经满了（至多 12 支、240 个节点、40 万字）。');
+    assert.equal(Object.keys(admit(pkg(), { id: 'cccccccccccc', contract, current }).list).length, 13);
     // 取走一支之后就读得进来；清单从快照里读出来也是规范过的那一份。
     assert.equal(Object.keys(admit(pkg(), { id: 'cccccccccccc', contract, current: retract(current, '000000000000') }).list).length, 12);
     assert.deepEqual(enabledOf({ 科研: { $工坊: current } }), current);
@@ -512,4 +512,31 @@ test('导出：把这一局长出来的新枝打包成一支分支', () => {
     // 一颗都不挑：没有节点的毛病会报出来。
     const empty = packageOf(tree, [], { name: '空的', summary: 'x', author: 'y' }, index, contract);
     assert.deepEqual([empty.kind, empty.skipped, empty.problems], ['', [], ['分支：至少要有一个节点。']]);
+});
+
+test('整合包整批校验和落盘，兼容老卡，重复应用及失败无半包', async () => {
+    const entries = Array.from({ length: 25 }, (_, i) => ({
+        id: String(i).padStart(12,'0'), version: 1, pkg: pkg({ node: { name: '窑台' + i } }),
+    }));
+    let state = {}, saves = 0, upgraded = false, failed = false, library = false;
+    const service = createWorkshop({ contract, link: {}, current: () => ({}), chat: {
+        stored: () => state, supportsPacks: () => upgraded, session: () => 'A',
+        keepAll: async list => { if (failed) throw new Error('写入失败'); state = list; saves++; },
+    } });
+    const options = { session: 'A', saveLibrary: async () => { library = true; return () => { library = false; }; } };
+    await assert.rejects(service.enablePack(entries, options), /V1.2/);
+    assert.equal(library,false);
+    upgraded = true;
+    await assert.rejects(service.enablePack(entries, {session:'B'}), /切换/);
+    await assert.rejects(service.enablePack([...entries, entries[0]], options), /重复/);
+    await assert.rejects(service.enablePack([...entries, { ...entries[0], id:ID }], options), /重名/);
+    assert.equal(saves,0);
+    failed = true;
+    await assert.rejects(service.enablePack(entries, options), /写入失败/);
+    assert.equal(library,false);
+    failed = false;
+    await service.enablePack(entries, options);
+    assert.equal(Object.keys(state).length,25);
+    await service.enablePack(entries, options);
+    assert.equal(saves,1);
 });
